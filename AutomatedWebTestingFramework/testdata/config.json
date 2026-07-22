@@ -1,0 +1,9 @@
+{
+    "base_url": "https://www.saucedemo.com/",
+    "browser": "chrome",
+    "headless": true,
+    "implicit_wait": 10,
+    "explicit_wait": 10,
+    "default_user": "standard_user",
+    "default_password": "secret_sauce"
+}

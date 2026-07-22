@@ -1,0 +1,59 @@
+import pytest
+import os
+import allure
+from pages.login_page import LoginPage
+from pages.inventory_page import InventoryPage
+from utilities.excel_reader import ExcelReader
+
+# Dynamically find the Excel file path
+EXCEL_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "testdata", "login.xlsx")
+
+def get_login_data():
+    """
+    Returns a list of tuples containing test data for parameterization.
+    It will handle the case where the excel file might not exist yet during collection.
+    """
+    if os.path.exists(EXCEL_PATH):
+        data = ExcelReader.get_data(EXCEL_PATH, "LoginData")
+        return [(d["Username"], d["Password"], d["Expected Result"]) for d in data if "Username" in d]
+    return []
+
+@allure.feature("Login Functionality")
+class TestLogin:
+    
+    @pytest.mark.smoke
+    @allure.story("Valid Login")
+    def test_valid_login_smoke(self, setup):
+        # This test ensures we have at least one basic smoke test without data-driven dependencies
+        driver = setup
+        login_page = LoginPage(driver)
+        inventory_page = InventoryPage(driver)
+        
+        login_page.login("standard_user", "secret_sauce")
+        inventory_page.verify_login_success()
+        inventory_page.logout()
+
+    @pytest.mark.datadriven
+    @allure.story("Data-Driven Login")
+    @pytest.mark.parametrize("username, password, expected_result", get_login_data())
+    def test_login_data_driven(self, setup, username, password, expected_result):
+        # Skip test gracefully if data is missing or None
+        if username is None:
+            pytest.skip("Empty username in excel row")
+            
+        username = str(username) if username else ""
+        password = str(password) if password else ""
+        
+        driver = setup
+        login_page = LoginPage(driver)
+        
+        login_page.login(username, password)
+        
+        if expected_result == "Pass":
+            inventory_page = InventoryPage(driver)
+            inventory_page.verify_login_success()
+            inventory_page.logout()
+        else:
+            # Check for error message
+            error_message = login_page.get_error_message()
+            assert error_message != "", "Expected an error message but none was displayed."

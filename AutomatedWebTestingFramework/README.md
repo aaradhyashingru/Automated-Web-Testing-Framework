@@ -1,0 +1,111 @@
+# Automated Web Testing Framework
+
+This is a production-ready, industry-level automated web testing framework built using **Python**, **Selenium**, and **PyTest**. It demonstrates best practices in test automation such as the Page Object Model (POM), Data-Driven Testing (DDT), robust logging, automatic failure screenshots, and Allure reporting.
+
+## Target Application
+The framework automates the **SauceDemo** web application (https://www.saucedemo.com/), covering core E-commerce flows:
+- Login (Valid/Invalid/Locked)
+- Product Search & Selection
+- Shopping Cart Management
+- Checkout Flow
+
+## Features
+- **Page Object Model (POM)**: Separates test logic from page actions and locators.
+- **Data-Driven Testing (DDT)**: Uses Excel (`openpyxl`) to drive tests with multiple data sets.
+- **Robust Configuration**: Uses a centralized `config.json` for base URL, timeouts, and browser selection.
+- **Cross-Browser Support**: Supports Chrome, Firefox, and Edge via `webdriver-manager`.
+- **Headless Execution**: Configurable headless mode for CI/CD environments.
+- **Advanced Reporting**: Generates interactive Allure reports.
+- **Automatic Screenshots**: Captures and attaches screenshots to reports on test failure.
+- **Logging**: Detailed execution logs stored with timestamps.
+- **Random Test Data**: Uses the `Faker` library for dynamic data generation in checkout flows.
+- **Parallel Execution**: Supports running tests in parallel via `pytest-xdist`.
+- **CI/CD Ready**: Includes a GitHub Actions workflow for continuous integration.
+
+## Architecture
+```
+Project/
+├── .github/workflows/   # CI/CD pipelines (GitHub Actions)
+├── logs/                # Execution log files
+├── pages/               # Page Object classes (Locators and Methods)
+├── reports/             # Allure test results and reports
+├── screenshots/         # Screenshots on test failures
+├── testdata/            # Test data files (Excel, JSON config)
+├── tests/               # PyTest test scripts
+├── utilities/           # Helper classes (Logger, ConfigReader, ExcelReader, etc.)
+├── conftest.py          # PyTest fixtures and hooks
+├── pytest.ini           # PyTest configuration (markers)
+├── requirements.txt     # Python dependencies
+└── README.md            # Project documentation
+```
+
+## Installation
+
+1. **Clone the repository:**
+   ```bash
+   git clone <repository_url>
+   cd AutomatedWebTestingFramework
+   ```
+
+2. **Create a virtual environment (Recommended):**
+   ```bash
+   python -m venv venv
+   source venv/bin/activate  # On Windows: venv\Scripts\activate
+   ```
+
+3. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. **Generate Test Data:**
+   Run the setup script to generate the Excel file for Data-Driven testing:
+   ```bash
+   python testdata/create_testdata.py
+   ```
+
+## How to Run
+
+**1. Run all tests:**
+```bash
+pytest
+```
+
+**2. Run specific test types using markers:**
+```bash
+pytest -m smoke
+pytest -m regression
+pytest -m datadriven
+```
+
+**3. Run tests in parallel (e.g., across 2 workers):**
+```bash
+pytest -n 2
+```
+
+**4. Generate Allure Results during execution:**
+```bash
+pytest --alluredir=reports/allure-results
+```
+
+## Generate Reports
+After running the tests with `--alluredir`, you can serve the Allure report:
+*(Note: Requires Allure commandline to be installed on your system)*
+```bash
+allure serve reports/allure-results
+```
+
+## CI/CD integration (GitHub Actions)
+The project includes a `.github/workflows/pytest-automation.yml` file. Upon pushing code or creating a PR to the `main` branch, GitHub Actions will:
+1. Provision an Ubuntu runner.
+2. Install Python 3.10 and Google Chrome.
+3. Install dependencies.
+4. Generate the test data.
+5. Execute PyTest with Allure enabled.
+6. Upload the generated Allure results as workflow artifacts.
+
+## Future Scope
+- Add Docker support for containerized test execution.
+- Implement API Testing to create preconditions (hybrid framework).
+- Integrate Slack/Email notifications on test completion.
+- Integrate BrowserStack or SauceLabs for cloud execution.

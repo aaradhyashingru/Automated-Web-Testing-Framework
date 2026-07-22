@@ -1,0 +1,8 @@
+selenium
+pytest
+pytest-html
+pytest-xdist
+allure-pytest
+openpyxl
+Faker
+webdriver-manager
