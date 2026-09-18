@@ -6,6 +6,7 @@ echo =======================================================
 echo.
 echo [1/2] Running PyTest Test Suite (Browser will open)...
 echo -------------------------------------------------------
+call venv\Scripts\activate
 pytest --alluredir=reports/allure-results
 
 echo.
