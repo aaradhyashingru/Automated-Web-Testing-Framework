@@ -19,32 +19,33 @@ def setup(request):
     
     logger.info(f"Initializing {browser} driver. Headless: {headless}")
     driver = DriverFactory.get_driver(browser, headless)
-    driver.implicitly_wait(implicit_wait)
-    
-    logger.info(f"Navigating to {base_url}")
-    driver.get(base_url)
-    
-    # Attach driver to the test class if it's a class-based test
-    if request.cls is not None:
-        request.cls.driver = driver
-    
-    yield driver
-    
-    logger.info("Quitting driver.")
-    driver.quit()
+
+    try:
+        driver.implicitly_wait(implicit_wait)
+        logger.info(f"Navigating to {base_url}")
+        driver.get(base_url)
+
+        # Attach driver to the test class if it's a class-based test
+        if request.cls is not None:
+            request.cls.driver = driver
+
+        yield driver
+    finally:
+        logger.info("Quitting driver.")
+        driver.quit()
 
 # Hook to capture screenshot on failure
 @pytest.hookimpl(tryfirst=True, hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
-    
-    if report.when == "call" and report.failed:
+
+    if report.when in ("setup", "call") and report.failed:
         logger = Logger.get_logger("pytest_runtest_makereport")
-        logger.error(f"Test failed: {item.name}")
-        
+        logger.error(f"Test failed ({report.when}): {item.name}")
+
         # Get driver from fixture
-        driver = item.funcargs.get('setup')
+        driver = item.funcargs.get("setup")
         if driver:
             screenshot_path = ScreenshotUtil.capture_screenshot(driver, item.name)
             if screenshot_path:

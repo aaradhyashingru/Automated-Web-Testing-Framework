@@ -36,7 +36,8 @@ class TestCart:
         product_name = "Sauce Labs Bolt T-Shirt"
         self.inventory_page.add_product_to_cart(product_name)
         self.inventory_page.go_to_cart()
-        
+        self.cart_page.verify_cart_page()
+
         self.cart_page.remove_product(product_name)
         cart_items = self.cart_page.get_product_names_in_cart()
         assert product_name not in cart_items, f"{product_name} was not removed from cart"

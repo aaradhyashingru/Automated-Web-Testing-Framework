@@ -37,19 +37,19 @@ class TestLogin:
     @allure.story("Data-Driven Login")
     @pytest.mark.parametrize("username, password, expected_result", get_login_data())
     def test_login_data_driven(self, setup, username, password, expected_result):
-        # Skip test gracefully if data is missing or None
-        if username is None:
-            pytest.skip("Empty username in excel row")
-            
-        username = str(username) if username else ""
-        password = str(password) if password else ""
-        
+        # Skip only if the row has no expected result (completely missing test expectation)
+        if expected_result is None or str(expected_result).strip() == "":
+            pytest.skip("Missing expected result in excel row")
+
+        username = str(username) if username is not None else ""
+        password = str(password) if password is not None else ""
+
         driver = setup
         login_page = LoginPage(driver)
-        
+
         login_page.login(username, password)
-        
-        if expected_result == "Pass":
+
+        if str(expected_result).strip().lower() == "pass":
             inventory_page = InventoryPage(driver)
             inventory_page.verify_login_success()
             inventory_page.logout()

@@ -15,9 +15,7 @@ class CartPage(BasePage):
         assert self.get_text(self.TITLE).lower() == "your cart", "Page title does not match 'Your Cart'"
         
     def get_product_names_in_cart(self):
-        # We need a custom wait and find_elements for this, using driver directly or a helper
-        self.wait.until(lambda d: d.find_elements(*self.CART_ITEM_NAME) or True)
-        elements = self.driver.find_elements(*self.CART_ITEM_NAME)
+        elements = self.get_elements(self.CART_ITEM_NAME)
         return [elem.text for elem in elements]
         
     def remove_product(self, product_name):
