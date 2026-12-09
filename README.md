@@ -44,13 +44,13 @@ Project/
 1. **Clone the repository:**
    ```bash
    git clone <repository_url>
-   cd AutomatedWebTestingFramework
+   cd Automated-Web-Testing-Framework
    ```
 
 2. **Create a virtual environment (Recommended):**
    ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
+   python -m venv .venv
+   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
    ```
 
 3. **Install dependencies:**
@@ -58,20 +58,25 @@ Project/
    pip install -r requirements.txt
    ```
 
-4. **Generate Test Data:**
-   Run the setup script to generate the Excel file for Data-Driven testing:
+4. **Generate Test Data (optional, auto-generated if missing):**
    ```bash
    python testdata/create_testdata.py
    ```
 
 ## How to Run
 
-**1. Run all tests:**
-```bash
-pytest
+**Run everything in one single command (Windows — runs all tests and opens the Allure 3 report):**
+```bat
+.\run_framework.bat
 ```
 
-**2. Run specific test types using markers:**
+**Or run PyTest directly from the project root:**
+```bash
+.venv\Scripts\pytest        # Windows (without activating venv)
+pytest                      # When virtual environment is active
+```
+
+**Run specific test types using markers:**
 ```bash
 pytest -m smoke
 pytest -m regression

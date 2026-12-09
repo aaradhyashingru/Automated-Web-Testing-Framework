@@ -6,10 +6,6 @@ on:
   pull_request:
     branches: [ "main" ]
 
-defaults:
-  run:
-    working-directory: AutomatedWebTestingFramework
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -47,4 +43,4 @@ jobs:
       if: always()
       with:
         name: allure-results
-        path: AutomatedWebTestingFramework/reports/allure-results
+        path: reports/allure-results

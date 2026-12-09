@@ -4,13 +4,15 @@ echo =======================================================
 echo Starting Automated Web Testing Framework...
 echo =======================================================
 
-if not exist "venv\Scripts\activate.bat" (
-    echo Creating virtual environment...
-    python -m venv venv
+if exist ".venv\Scripts\activate.bat" (
+    call .venv\Scripts\activate.bat
+) else if exist "venv\Scripts\activate.bat" (
     call venv\Scripts\activate.bat
-    pip install -r requirements.txt
 ) else (
-    call venv\Scripts\activate.bat
+    echo Creating virtual environment...
+    python -m venv .venv
+    call .venv\Scripts\activate.bat
+    pip install -r requirements.txt
 )
 
 if not exist "testdata\login.xlsx" (
@@ -24,7 +26,7 @@ echo -------------------------------------------------------
 if exist "reports\allure-results" (
     rmdir /s /q "reports\allure-results"
 )
-pytest --alluredir=reports/allure-results
+pytest --alluredir=reports/allure-results %*
 set "TEST_EXIT_CODE=%ERRORLEVEL%"
 
 echo.
@@ -37,5 +39,4 @@ if %ERRORLEVEL% equ 0 (
     echo Allure CLI not found in PATH. Raw results saved to reports\allure-results
 )
 
-pause
 exit /b %TEST_EXIT_CODE%
