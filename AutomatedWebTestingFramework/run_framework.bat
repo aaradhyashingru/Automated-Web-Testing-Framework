@@ -32,7 +32,7 @@ echo [2/2] Generating and Opening Allure Test Report...
 echo -------------------------------------------------------
 where allure >nul 2>&1
 if %ERRORLEVEL% equ 0 (
-    call allure serve reports/allure-results
+    call allure open reports/allure-results
 ) else (
     echo Allure CLI not found in PATH. Raw results saved to reports\allure-results
 )

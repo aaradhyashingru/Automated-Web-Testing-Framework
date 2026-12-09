@@ -89,10 +89,14 @@ pytest --alluredir=reports/allure-results
 ```
 
 ## Generate Reports
-After running the tests with `--alluredir`, you can serve the Allure report:
-*(Note: Requires Allure commandline to be installed on your system)*
+After running the tests with `--alluredir`, you can open the Allure 3 report:
+*(Note: Requires Allure 3 CLI (`npm install -g allure`) to be installed on your system)*
 ```bash
-allure serve reports/allure-results
+allure open reports/allure-results
+```
+Or generate a static report folder:
+```bash
+allure generate reports/allure-results -o reports/allure-report --clean
 ```
 
 ## CI/CD integration (GitHub Actions)

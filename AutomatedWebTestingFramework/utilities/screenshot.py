@@ -1,5 +1,7 @@
 import os
+import re
 from datetime import datetime
+
 
 class ScreenshotUtil:
     @staticmethod
@@ -9,11 +11,12 @@ class ScreenshotUtil:
         """
         screenshots_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "screenshots")
         os.makedirs(screenshots_dir, exist_ok=True)
-        
+
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(test_name)).strip("_") or "screenshot"
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"{test_name}_{timestamp}.png"
+        filename = f"{safe_name}_{timestamp}.png"
         filepath = os.path.join(screenshots_dir, filename)
-        
+
         try:
             driver.save_screenshot(filepath)
             return filepath

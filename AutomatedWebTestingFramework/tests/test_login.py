@@ -3,6 +3,7 @@ import os
 import allure
 from pages.login_page import LoginPage
 from pages.inventory_page import InventoryPage
+from testdata.create_testdata import create_login_testdata
 from utilities.excel_reader import ExcelReader
 
 # Dynamically find the Excel file path
@@ -11,12 +12,12 @@ EXCEL_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "testdata"
 def get_login_data():
     """
     Returns a list of tuples containing test data for parameterization.
-    It will handle the case where the excel file might not exist yet during collection.
+    Auto-generates the Excel test data file if it does not exist yet.
     """
-    if os.path.exists(EXCEL_PATH):
-        data = ExcelReader.get_data(EXCEL_PATH, "LoginData")
-        return [(d["Username"], d["Password"], d["Expected Result"]) for d in data if "Username" in d]
-    return []
+    if not os.path.exists(EXCEL_PATH):
+        create_login_testdata()
+    data = ExcelReader.get_data(EXCEL_PATH, "LoginData")
+    return [(d["Username"], d["Password"], d["Expected Result"]) for d in data if "Username" in d]
 
 @allure.feature("Login Functionality")
 class TestLogin:
@@ -32,6 +33,7 @@ class TestLogin:
         login_page.login("standard_user", "secret_sauce")
         inventory_page.verify_login_success()
         inventory_page.logout()
+        assert login_page.is_element_visible(login_page.LOGIN_BUTTON), "Login button not visible after logout"
 
     @pytest.mark.datadriven
     @allure.story("Data-Driven Login")
