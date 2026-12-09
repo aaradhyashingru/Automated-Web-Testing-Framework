@@ -3,24 +3,33 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Pytest / Coverage
+# Pytest / Coverage / Reports / Logs / Screenshots
 .pytest_cache/
 reports/
 reports/allure-results/
 logs/
 screenshots/
 
-# Environments
+# Environments & Secrets
 .env
-.venv
+.env.*
+!.env.example
+*.env
+.venv/
 env/
 venv/
 ENV/
 env.bak/
 venv.bak/
-
-# Virtual environment
-*.env
+testdata/login.xlsx
+testdata/config.local.json
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*credentials*.json
+*secrets*
 
 # VS Code
 .vscode/

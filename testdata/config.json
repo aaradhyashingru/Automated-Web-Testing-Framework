@@ -3,7 +3,5 @@
     "browser": "chrome",
     "headless": false,
     "implicit_wait": 10,
-    "explicit_wait": 10,
-    "default_user": "standard_user",
-    "default_password": "secret_sauce"
+    "explicit_wait": 10
 }

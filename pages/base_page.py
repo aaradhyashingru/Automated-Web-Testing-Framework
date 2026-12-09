@@ -30,12 +30,13 @@ class BasePage:
                 self.logger.error(f"Failed to click element: {locator}. Error: {e}")
                 raise
 
-    def enter_text(self, locator, text):
+    def enter_text(self, locator, text, mask=False):
         try:
             element = self.wait.until(EC.visibility_of_element_located(locator))
             element.clear()
             element.send_keys(text)
-            self.logger.info(f"Entered text '{text}' in element with locator: {locator}")
+            logged_text = "********" if mask and text else text
+            self.logger.info(f"Entered text '{logged_text}' in element with locator: {locator}")
         except Exception as e:
             self.logger.error(f"Failed to enter text in element: {locator}. Error: {e}")
             raise

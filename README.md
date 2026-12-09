@@ -58,7 +58,13 @@ Project/
    pip install -r requirements.txt
    ```
 
-4. **Generate Test Data (optional, auto-generated if missing):**
+4. **Configure Credentials:**
+   Copy `.env.example` to `.env` and fill in your test credentials (`.env` is gitignored):
+   ```bash
+   cp .env.example .env
+   ```
+
+5. **Generate Test Data (optional, auto-generated if missing):**
    ```bash
    python testdata/create_testdata.py
    ```

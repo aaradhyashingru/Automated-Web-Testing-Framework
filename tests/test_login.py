@@ -4,6 +4,7 @@ import allure
 from pages.login_page import LoginPage
 from pages.inventory_page import InventoryPage
 from testdata.create_testdata import create_login_testdata
+from utilities.config_reader import ConfigReader
 from utilities.excel_reader import ExcelReader
 
 # Dynamically find the Excel file path
@@ -27,18 +28,25 @@ class TestLogin:
     def test_valid_login_smoke(self, setup):
         # This test ensures we have at least one basic smoke test without data-driven dependencies
         driver = setup
+        config = ConfigReader.read_config()
         login_page = LoginPage(driver)
         inventory_page = InventoryPage(driver)
-        
-        login_page.login("standard_user", "secret_sauce")
+
+        login_page.login(config["default_user"], config["default_password"])
         inventory_page.verify_login_success()
         inventory_page.logout()
         assert login_page.is_element_visible(login_page.LOGIN_BUTTON), "Login button not visible after logout"
 
     @pytest.mark.datadriven
     @allure.story("Data-Driven Login")
-    @pytest.mark.parametrize("username, password, expected_result", get_login_data())
-    def test_login_data_driven(self, setup, username, password, expected_result):
+    @pytest.mark.parametrize(
+        "case_index",
+        range(len(get_login_data())),
+        ids=[f"case_{idx + 1}_{row[2]}" for idx, row in enumerate(get_login_data())],
+    )
+    def test_login_data_driven(self, setup, case_index):
+        username, password, expected_result = get_login_data()[case_index]
+
         # Skip only if the row has no expected result (completely missing test expectation)
         if expected_result is None or str(expected_result).strip() == "":
             pytest.skip("Missing expected result in excel row")

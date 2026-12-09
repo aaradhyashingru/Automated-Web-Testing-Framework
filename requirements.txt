@@ -6,3 +6,4 @@ allure-pytest
 openpyxl
 Faker
 webdriver-manager
+python-dotenv
