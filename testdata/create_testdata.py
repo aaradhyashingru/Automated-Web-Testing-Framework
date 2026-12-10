@@ -7,7 +7,7 @@ def create_login_testdata():
     """
     Creates an Excel file with OrangeHRM login test data using environment credentials.
     """
-    project_root = os.path.dirname(os.path.dirname(__file__))
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     load_dotenv(os.path.join(project_root, ".env"))
 
     username = os.environ.get("TEST_USERNAME", "")
