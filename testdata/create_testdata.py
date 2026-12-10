@@ -5,14 +5,13 @@ from dotenv import load_dotenv
 
 def create_login_testdata():
     """
-    Creates an Excel file with test data for data-driven testing using environment credentials.
+    Creates an Excel file with OrangeHRM login test data using environment credentials.
     """
     project_root = os.path.dirname(os.path.dirname(__file__))
     load_dotenv(os.path.join(project_root, ".env"))
 
     username = os.environ.get("TEST_USERNAME", "")
     password = os.environ.get("TEST_PASSWORD", "")
-    locked_user = os.environ.get("LOCKED_USERNAME", "")
     invalid_user = os.environ.get("INVALID_USERNAME", "invalid_user")
     invalid_pass = os.environ.get("INVALID_PASSWORD", "invalid_pass")
 
@@ -33,8 +32,8 @@ def create_login_testdata():
 
         data = [
             [username, password, "Pass"],
-            [locked_user, password, "Fail"],
             [invalid_user, invalid_pass, "Fail"],
+            [username, invalid_pass, "Fail"],
             ["", password, "Fail"],
             [username, "", "Fail"],
         ]

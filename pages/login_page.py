@@ -1,12 +1,14 @@
 from selenium.webdriver.common.by import By
 from pages.base_page import BasePage
 
+
 class LoginPage(BasePage):
     # Locators
-    USERNAME_INPUT = (By.ID, "user-name")
-    PASSWORD_INPUT = (By.ID, "password")
-    LOGIN_BUTTON = (By.ID, "login-button")
-    ERROR_MESSAGE = (By.CSS_SELECTOR, "h3[data-test='error']")
+    USERNAME_INPUT = (By.NAME, "username")
+    PASSWORD_INPUT = (By.NAME, "password")
+    LOGIN_BUTTON = (By.CSS_SELECTOR, "button[type='submit']")
+    ERROR_ALERT = (By.CSS_SELECTOR, ".oxd-alert-content-text")
+    FIELD_ERROR = (By.CSS_SELECTOR, ".oxd-input-field-error-message")
 
     def __init__(self, driver):
         super().__init__(driver)
@@ -19,15 +21,23 @@ class LoginPage(BasePage):
 
     def click_login(self):
         self.click_element(self.LOGIN_BUTTON)
-        
+
     def login(self, username, password):
         self.enter_username(username)
         self.enter_password(password)
         self.click_login()
 
     def get_error_message(self):
-        return self.get_text(self.ERROR_MESSAGE)
-        
+        if self.is_element_visible(self.ERROR_ALERT, timeout=5):
+            return self.get_text(self.ERROR_ALERT)
+        if self.is_element_visible(self.FIELD_ERROR, timeout=5):
+            return self.get_text(self.FIELD_ERROR)
+        return ""
+
+    def verify_login_page(self):
+        assert self.is_element_visible(self.USERNAME_INPUT), "Username input is not visible on Login page"
+        assert self.is_element_visible(self.LOGIN_BUTTON), "Login button is not visible on Login page"
+
     def verify_error(self, expected_text):
         actual_text = self.get_error_message()
         assert expected_text in actual_text, f"Expected error to contain '{expected_text}', but got '{actual_text}'"

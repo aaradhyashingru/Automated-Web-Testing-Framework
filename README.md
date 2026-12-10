@@ -3,11 +3,11 @@
 This is a production-ready, industry-level automated web testing framework built using **Python**, **Selenium**, and **PyTest**. It demonstrates best practices in test automation such as the Page Object Model (POM), Data-Driven Testing (DDT), robust logging, automatic failure screenshots, and Allure reporting.
 
 ## Target Application
-The framework automates the **SauceDemo** web application (https://www.saucedemo.com/), covering core E-commerce flows:
-- Login (Valid/Invalid/Locked)
-- Product Search & Selection
-- Shopping Cart Management
-- Checkout Flow
+The framework automates the **OrangeHRM** HR / Enterprise web application (https://opensource-demo.orangehrmlive.com/), covering core HR workflows:
+- Authentication (Valid / Invalid / Empty Field Validation & Logout)
+- Dashboard & Sidebar Module Navigation
+- Employee Management (PIM: Add, Search, and Delete Employee)
+- Admin System User Search
 
 ## Features
 - **Page Object Model (POM)**: Separates test logic from page actions and locators.

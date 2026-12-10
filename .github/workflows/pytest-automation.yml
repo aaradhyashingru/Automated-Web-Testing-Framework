@@ -32,7 +32,6 @@ jobs:
       env:
         TEST_USERNAME: ${{ secrets.TEST_USERNAME }}
         TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
-        LOCKED_USERNAME: ${{ secrets.LOCKED_USERNAME }}
       run: |
         python testdata/create_testdata.py
 
@@ -41,7 +40,6 @@ jobs:
         HEADLESS: "true"
         TEST_USERNAME: ${{ secrets.TEST_USERNAME }}
         TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
-        LOCKED_USERNAME: ${{ secrets.LOCKED_USERNAME }}
       run: |
         pytest -n 2 --alluredir=reports/allure-results
 

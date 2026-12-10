@@ -1,4 +1,5 @@
 from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from utilities.config_reader import ConfigReader
@@ -11,7 +12,7 @@ class BasePage:
         self.logger = Logger.get_logger(self.__class__.__name__)
         config = ConfigReader.read_config()
         self.implicit_wait = config.get("implicit_wait", 10)
-        self.explicit_wait = config.get("explicit_wait", 10)
+        self.explicit_wait = config.get("explicit_wait", 15)
         self.wait = WebDriverWait(self.driver, self.explicit_wait)
 
     def click_element(self, locator):
@@ -33,8 +34,10 @@ class BasePage:
     def enter_text(self, locator, text, mask=False):
         try:
             element = self.wait.until(EC.visibility_of_element_located(locator))
-            element.clear()
-            element.send_keys(text)
+            element.send_keys(Keys.CONTROL, "a")
+            element.send_keys(Keys.BACKSPACE)
+            if text:
+                element.send_keys(text)
             logged_text = "********" if mask and text else text
             self.logger.info(f"Entered text '{logged_text}' in element with locator: {locator}")
         except Exception as e:
@@ -70,3 +73,43 @@ class BasePage:
             return self.driver.find_elements(*locator)
         finally:
             self.driver.implicitly_wait(self.implicit_wait)
+
+    def wait_until_any_visible(self, locators):
+        self.driver.implicitly_wait(0)
+        try:
+            self.wait.until(lambda d: any(d.find_elements(*loc) for loc in locators))
+        finally:
+            self.driver.implicitly_wait(self.implicit_wait)
+
+    def search_and_wait_for_results(self, input_locator, button_locator, query, table_locator, empty_locator):
+        self.wait_until_any_visible([table_locator, empty_locator])
+        prev_rows = self.get_row_texts(table_locator)
+        self.enter_text(input_locator, query)
+        self.click_element(button_locator)
+        self.driver.implicitly_wait(0)
+        try:
+            def _results_updated(d):
+                if d.find_elements(*empty_locator):
+                    return True
+                rows = d.find_elements(*table_locator)
+                if not rows:
+                    return False
+                try:
+                    current_rows = [r.text.replace("\n", " | ") for r in rows]
+                except StaleElementReferenceException:
+                    return False
+                if any(query.lower() in row.lower() for row in current_rows):
+                    return True
+                return current_rows != prev_rows and len(current_rows) > 0
+
+            self.wait.until(_results_updated)
+        finally:
+            self.driver.implicitly_wait(self.implicit_wait)
+
+    def get_row_texts(self, table_locator):
+        for attempt in range(2):
+            try:
+                return [row.text.replace("\n", " | ") for row in self.get_elements(table_locator)]
+            except StaleElementReferenceException:
+                if attempt == 1:
+                    raise
