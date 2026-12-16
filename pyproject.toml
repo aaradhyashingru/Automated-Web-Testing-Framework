@@ -1,0 +1,100 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orangehrm-test-framework"
+version = "2.0.0"
+description = "Industry-grade Selenium + PyTest framework for OrangeHRM (POM, Allure, API, a11y, security and performance checks)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "QA Engineering" }]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Framework :: Pytest",
+  "Topic :: Software Development :: Testing",
+]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config --alluredir=reports/allure-results"
+markers = [
+  "smoke: fast, read-only confidence checks",
+  "regression: broader read-only functional coverage",
+  "datadriven: Excel/JSON parameterised scenarios",
+  "unit: offline unit tests for framework utilities",
+  "api: REST API functional and schema tests",
+  "accessibility: WCAG accessibility audits using axe-core",
+  "performance: frontend navigation timing and API latency tests",
+  "security: passive HTTP security header, cookie, and auth boundary tests",
+  "destructive: mutates data on the target system (requires RUN_DESTRUCTIVE=1)",
+]
+filterwarnings = [
+  "ignore::DeprecationWarning:selenium.*",
+  "ignore::DeprecationWarning:urllib3.*",
+]
+log_cli = true
+log_cli_level = "INFO"
+
+[tool.coverage.run]
+source = ["utilities"]
+branch = true
+omit = ["*/__pycache__/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 60
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["."]
+extend-exclude = [".venv", "reports", "logs", "screenshots", "Allure Web Report"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "PT", "RUF", "S"]
+ignore = [
+  "S101",   # asserts are the assertion mechanism in tests
+  "S105",   # hard-coded test passwords
+  "S106",   # hard-coded function-argument passwords
+  "S108",   # temp dir usage in tests
+  "RUF001", # ambiguous unicode in docstrings
+  "N812",   # `expected_conditions as EC` is the de-facto Selenium convention
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PT011", "PT018"]
+"conftest.py" = ["S101"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.10"
+files = ["utilities", "pages", "conftest.py"]
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_return_any = true
+no_implicit_optional = true
+show_error_codes = true
+exclude = ["reports", "logs", "screenshots"]
+
+[[tool.mypy.overrides]]
+module = ["axe_selenium_python.*", "webdriver_manager.*", "allure.*"]
+ignore_missing_imports = true
+
+[tool.bandit]
+exclude_dirs = [".venv", "tests", "reports", "logs", "screenshots"]
+skips = ["B101"]
