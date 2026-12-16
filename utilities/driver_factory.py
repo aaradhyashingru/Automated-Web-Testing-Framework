@@ -1,65 +1,170 @@
+"""WebDriver creation with Selenium Manager first and webdriver-manager fallback.
+
+Supported targets:
+- local Chrome / Edge / Firefox (Selenium Manager resolves the driver binary)
+- remote Selenium Grid via ``grid_url`` / ``GRID_URL``
+
+Every driver is returned with implicit wait disabled: the page layer relies on
+explicit waits only.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import cast
+
 from selenium import webdriver
-from selenium.webdriver.chrome.service import Service as ChromeService
-from selenium.webdriver.firefox.service import Service as FirefoxService
-from selenium.webdriver.edge.service import Service as EdgeService
-from webdriver_manager.chrome import ChromeDriverManager
-from webdriver_manager.firefox import GeckoDriverManager
-from webdriver_manager.microsoft import EdgeChromiumDriverManager
+from selenium.common.exceptions import SessionNotCreatedException, WebDriverException
+from selenium.webdriver.remote.webdriver import WebDriver
+
+from utilities.settings import SUPPORTED_BROWSERS, Settings
+
+logger = logging.getLogger("qa.DriverFactory")
 
 
 class DriverFactory:
+    """Creates configured WebDriver instances."""
+
     @staticmethod
-    def _create_chromium_driver(driver_cls, service_cls, manager_cls, options_cls, headless, prefs=None):
-        options = options_cls()
-        if prefs:
-            options.add_experimental_option("prefs", prefs)
-        if headless:
+    def validate_browser(browser_name: str) -> str:
+        name = (browser_name or "").strip().lower()
+        if name not in SUPPORTED_BROWSERS:
+            raise ValueError(f"Browser '{browser_name}' is not supported. Use {', '.join(SUPPORTED_BROWSERS)}.")
+        return name
+
+    @staticmethod
+    def _chromium_options(browser: str, settings: Settings) -> webdriver.ChromeOptions | webdriver.EdgeOptions:
+        options: webdriver.ChromeOptions | webdriver.EdgeOptions = (
+            webdriver.EdgeOptions() if browser == "edge" else webdriver.ChromeOptions()
+        )
+        downloads = settings.artifacts_dir / "downloads"
+        downloads.mkdir(parents=True, exist_ok=True)
+        options.add_experimental_option(
+            "prefs",
+            {
+                "download.default_directory": str(downloads),
+                "credentials_enable_service": False,
+                "profile.password_manager_enabled": False,
+                "profile.password_manager_leak_detection": False,
+            },
+        )
+
+        if settings.headless:
             options.add_argument("--headless=new")
             options.add_argument("--window-size=1920,1080")
+            options.add_argument("--disable-gpu")
             options.add_argument("--no-sandbox")
             options.add_argument("--disable-dev-shm-usage")
         else:
             options.add_argument("--start-maximized")
 
-        try:
-            service = service_cls(manager_cls().install())
-            return driver_cls(service=service, options=options)
-        except Exception:
-            return driver_cls(options=options)
+        options.add_argument("--disable-notifications")
+        options.add_argument("--disable-search-engine-choice-screen")
+        return options
 
     @staticmethod
-    def get_driver(browser_name, headless=False):
-        browser_name = browser_name.lower()
+    def _firefox_options(settings: Settings) -> webdriver.FirefoxOptions:
+        options = webdriver.FirefoxOptions()
+        if settings.headless:
+            options.add_argument("-headless")
+        options.set_preference("browser.download.dir", str(settings.artifacts_dir / "downloads"))
+        options.set_preference("browser.helperApps.neverAsk.saveToDisk", "application/pdf")
+        return options
 
-        if browser_name == "chrome":
-            chrome_prefs = {
-                "credentials_enable_service": False,
-                "profile.password_manager_enabled": False,
-                "profile.password_manager_leak_detection": False,
-            }
-            return DriverFactory._create_chromium_driver(
-                webdriver.Chrome, ChromeService, ChromeDriverManager, webdriver.ChromeOptions, headless, chrome_prefs
+    @classmethod
+    def _build(cls, browser: str, settings: Settings) -> WebDriver:
+        if settings.grid_url:
+            logger.info("Creating remote %s session on %s", browser, settings.grid_url)
+            remote_options = (
+                cls._firefox_options(settings) if browser == "firefox" else cls._chromium_options(browser, settings)
             )
+            return webdriver.Remote(command_executor=settings.grid_url, options=remote_options)
 
-        if browser_name == "edge":
-            return DriverFactory._create_chromium_driver(
-                webdriver.Edge, EdgeService, EdgeChromiumDriverManager, webdriver.EdgeOptions, headless
+        if browser == "chrome":
+            return webdriver.Chrome(options=cast(webdriver.ChromeOptions, cls._chromium_options(browser, settings)))
+        if browser == "edge":
+            return webdriver.Edge(options=cast(webdriver.EdgeOptions, cls._chromium_options(browser, settings)))
+        return webdriver.Firefox(options=cls._firefox_options(settings))
+
+    @classmethod
+    def _build_with_fallback(cls, browser: str, settings: Settings) -> WebDriver:
+        try:
+            return cls._build(browser, settings)
+        except (SessionNotCreatedException, WebDriverException) as exc:
+            logger.warning("Selenium Manager failed for %s (%s); falling back to webdriver-manager", browser, exc)
+            return cls._build_legacy(browser, settings)
+
+    @classmethod
+    def _build_legacy(cls, browser: str, settings: Settings) -> WebDriver:
+        try:
+            from webdriver_manager.chrome import ChromeDriverManager
+            from webdriver_manager.firefox import GeckoDriverManager
+            from webdriver_manager.microsoft import EdgeChromiumDriverManager
+        except ImportError as exc:  # pragma: no cover - optional dependency
+            raise RuntimeError(
+                "Driver could not be created and webdriver-manager is not installed. "
+                "Install it or fix the Selenium Manager failure above."
+            ) from exc
+
+        if browser == "chrome":
+            chrome_service = webdriver.ChromeService(ChromeDriverManager().install())
+            return webdriver.Chrome(
+                service=chrome_service,
+                options=cast(webdriver.ChromeOptions, cls._chromium_options(browser, settings)),
             )
+        if browser == "edge":
+            edge_service = webdriver.EdgeService(EdgeChromiumDriverManager().install())
+            return webdriver.Edge(
+                service=edge_service,
+                options=cast(webdriver.EdgeOptions, cls._chromium_options(browser, settings)),
+            )
+        firefox_service = webdriver.FirefoxService(GeckoDriverManager().install())
+        return webdriver.Firefox(service=firefox_service, options=cls._firefox_options(settings))
 
-        if browser_name == "firefox":
-            options = webdriver.FirefoxOptions()
-            if headless:
-                options.add_argument("-headless")
-            try:
-                service = FirefoxService(GeckoDriverManager().install())
-                driver = webdriver.Firefox(service=service, options=options)
-            except Exception:
-                driver = webdriver.Firefox(options=options)
+    @classmethod
+    def create(cls, settings: Settings) -> WebDriver:
+        """Create a driver for ``settings.browser`` and apply framework timeouts."""
+        browser = cls.validate_browser(settings.browser)
+        logger.info(
+            "Starting %s (headless=%s, grid=%s)",
+            browser,
+            settings.headless,
+            settings.grid_url or "local",
+        )
+        driver = cls._build_with_fallback(browser, settings)
+        cls._configure_timeouts(driver, settings)
+        if not settings.headless and not settings.grid_url:
+            driver.maximize_window()
+        return driver
 
-            if headless:
-                driver.set_window_size(1920, 1080)
-            else:
-                driver.maximize_window()
-            return driver
+    @staticmethod
+    def _configure_timeouts(driver: WebDriver, settings: Settings) -> None:
+        driver.implicitly_wait(0)
+        driver.set_page_load_timeout(settings.page_load_timeout)
+        driver.set_script_timeout(settings.page_load_timeout)
 
-        raise ValueError(f"Browser '{browser_name}' is not supported. Use chrome, firefox, or edge.")
+    @classmethod
+    def get_driver(cls, browser_name: str, headless: bool = False) -> WebDriver:
+        """Legacy entry point retained for scripts and older tests."""
+        browser = cls.validate_browser(browser_name)
+        settings = cls._legacy_settings().with_overrides(browser=browser, headless=headless)
+        return cls.create(settings)
+
+    @staticmethod
+    def _legacy_settings() -> Settings:
+        from utilities.settings import get_settings
+
+        return get_settings()
+
+    @classmethod
+    @contextmanager
+    def session(cls, settings: Settings) -> Iterator[WebDriver]:
+        """Context manager that always quits the driver."""
+        driver = cls.create(settings)
+        try:
+            yield driver
+        finally:
+            logger.info("Quitting %s session", settings.browser)
+            driver.quit()
