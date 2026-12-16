@@ -1,0 +1,29 @@
+default_install_hook_types: [pre-commit]
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-format
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: detect-private-key
+
+  - repo: local
+    hooks:
+      - id: block-env-files
+        name: Block committing .env files
+        entry: bash -c 'staged=$(git diff --cached --name-only --diff-filter=ACM | grep -E "(^|/)\.env$" || true); if [ -n "$staged" ]; then echo "Refusing to commit environment files: $staged"; exit 1; fi'
+        language: system
+        pass_filenames: false

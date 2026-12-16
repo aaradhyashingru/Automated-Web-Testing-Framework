@@ -5,8 +5,13 @@ __pycache__/
 
 # Pytest / Coverage / Reports / Logs / Screenshots
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
 reports/
-reports/allure-results/
 logs/
 screenshots/
 
@@ -30,6 +35,10 @@ testdata/config.local.json
 *.crt
 *credentials*.json
 *secrets*
+
+# OS / editor
+.DS_Store
+Thumbs.db
 
 # VS Code
 .vscode/

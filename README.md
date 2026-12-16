@@ -1,126 +1,177 @@
-# Automated Web Testing Framework
+# OrangeHRM Test Framework
 
-This is a production-ready, industry-level automated web testing framework built using **Python**, **Selenium**, and **PyTest**. It demonstrates best practices in test automation such as the Page Object Model (POM), Data-Driven Testing (DDT), robust logging, automatic failure screenshots, and Allure reporting.
+Industry-grade UI, API and quality-attribute test framework for the
+[OrangeHRM open-source demo](https://opensource-demo.orangehrmlive.com/), built with
+**Python 3.10+**, **Selenium 4**, **PyTest** and **Allure**.
 
-## Target Application
-The framework automates the **OrangeHRM** HR / Enterprise web application (https://opensource-demo.orangehrmlive.com/), covering core HR workflows:
-- Authentication (Valid / Invalid / Empty Field Validation & Logout)
-- Dashboard & Sidebar Module Navigation
-- Employee Management (PIM: Add, Search, and Delete Employee)
-- Admin System User Search
+The suite is **read-only by default**: tests that create or delete data are gated behind an
+explicit opt-in so the shared public demo is never mutated by accident.
 
-## Features
-- **Page Object Model (POM)**: Separates test logic from page actions and locators.
-- **Data-Driven Testing (DDT)**: Uses Excel (`openpyxl`) to drive tests with multiple data sets.
-- **Robust Configuration**: Uses a centralized `config.json` for base URL, timeouts, and browser selection.
-- **Cross-Browser Support**: Supports Chrome, Firefox, and Edge via `webdriver-manager`.
-- **Headless Execution**: Configurable headless mode for CI/CD environments.
-- **Advanced Reporting**: Generates interactive Allure reports.
-- **Automatic Screenshots**: Captures and attaches screenshots to reports on test failure.
-- **Logging**: Detailed execution logs stored with timestamps.
-- **Random Test Data**: Uses the `Faker` library for dynamic data generation in checkout flows.
-- **Parallel Execution**: Supports running tests in parallel via `pytest-xdist`.
-- **CI/CD Ready**: Includes a GitHub Actions workflow for continuous integration.
+---
+
+## Highlights
+
+| Area | Implementation |
+|------|----------------|
+| Design pattern | Page Object Model with an explicit-wait base page (no implicit waits) |
+| Configuration | Immutable, validated `Settings` merged from JSON → local JSON → env → CLI |
+| Browsers | Chrome, Edge, Firefox via Selenium Manager, or any Selenium Grid |
+| Data | Excel-driven login matrix + collision-free `Faker`/UUID employee factory |
+| Reporting | Allure results, environment metadata, failure screenshots + page source |
+| Safety | `destructive` marker skipped unless `RUN_DESTRUCTIVE=1`; cleanup in `finally` |
+| Quality gates | `ruff`, `mypy`, `bandit`, `pip-audit`, unit coverage gate |
+| CI | Separate lint / unit / e2e / integration jobs with artifact uploads |
+| Docs | Architecture, test strategy, quality gates, contributing, security |
 
 ## Architecture
+
 ```
-Project/
-├── .github/workflows/   # CI/CD pipelines (GitHub Actions)
-├── logs/                # Execution log files
-├── pages/               # Page Object classes (Locators and Methods)
-├── reports/             # Allure test results and reports
-├── screenshots/         # Screenshots on test failures
-├── testdata/            # Test data files (Excel, JSON config)
-├── tests/               # PyTest test scripts
-├── utilities/           # Helper classes (Logger, ConfigReader, ExcelReader, etc.)
-├── conftest.py          # PyTest fixtures and hooks
-├── pytest.ini           # PyTest configuration (markers)
-├── requirements.txt     # Python dependencies
-└── README.md            # Project documentation
+.
+├── pages/                  # Page Objects (locators + intent-level actions)
+│   ├── base_page.py        # Explicit waits, retries, JS click fallback, table helpers
+│   ├── login_page.py
+│   ├── dashboard_page.py
+│   ├── pim_page.py
+│   └── admin_page.py
+├── utilities/              # Framework services (no test logic)
+│   ├── settings.py         # Typed, validated configuration (single source of truth)
+│   ├── driver_factory.py   # Selenium Manager / Grid driver lifecycle
+│   ├── waits.py            # Reusable explicit-wait conditions
+│   ├── api_client.py       # Retrying HTTP session with CSRF-aware login
+│   ├── endpoints.py        # Route catalogue
+│   ├── data_factory.py     # Unique employee / credential builders
+│   ├── logger.py           # Namespaced rotating logs (xdist aware)
+│   ├── screenshot.py       # Failure screenshots
+│   └── excel_reader.py     # Data-driven test input
+├── tests/
+│   ├── test_login.py       # Smoke + Excel data-driven auth
+│   ├── test_dashboard.py   # Navigation shell
+│   ├── test_pim.py         # Employee search; add/delete is gated
+│   ├── test_admin.py       # System user search
+│   ├── unit/               # Offline framework tests (coverage gate)
+│   ├── api/                # REST contract & schema tests
+│   ├── accessibility/      # axe-core WCAG audits
+│   ├── performance/        # Navigation timing + API latency SLAs
+│   └── security/           # Headers, cookies, auth boundaries
+├── conftest.py             # Fixtures, CLI options, safety gate, failure artifacts
+├── testdata/               # config.json, generated login.xlsx
+└── pyproject.toml          # pytest + coverage + ruff + mypy configuration
 ```
 
-## Installation
+## Quick start
 
-1. **Clone the repository:**
-   ```bash
-   git clone <repository_url>
-   cd Automated-Web-Testing-Framework
-   ```
+```bash
+python -m venv .venv
+source .venv/Scripts/activate        # Git Bash on Windows; use .venv\Scripts\activate on cmd
+pip install -r requirements-dev.txt
+cp .env.example .env                 # then set TEST_USERNAME / TEST_PASSWORD
+python testdata/create_testdata.py   # optional: regenerate Excel login data
+pytest -m "smoke or regression"
+```
 
-2. **Create a virtual environment (Recommended):**
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-   ```
+Single command on Windows (runs the suite and opens the Allure report):
 
-3. **Install dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Configure Credentials:**
-   Copy `.env.example` to `.env` and fill in your test credentials (`.env` is gitignored):
-   ```bash
-   cp .env.example .env
-   ```
-
-5. **Generate Test Data (optional, auto-generated if missing):**
-   ```bash
-   python testdata/create_testdata.py
-   ```
-
-## How to Run
-
-**Run everything in one single command (Windows — runs all tests and opens the Allure 3 report):**
 ```bat
-.\run_framework.bat
+run_framework.bat
 ```
 
-**Or run PyTest directly from the project root:**
-```bash
-.venv\Scripts\pytest        # Windows (without activating venv)
-pytest                      # When virtual environment is active
-```
+## Configuration
 
-**Run specific test types using markers:**
-```bash
-pytest -m smoke
-pytest -m regression
-pytest -m datadriven
-```
+Settings merge in this order (later wins):
 
-**3. Run tests in parallel (e.g., across 2 workers):**
-```bash
-pytest -n 2
-```
+1. `testdata/config.json` — committed defaults
+2. `testdata/config.local.json` — developer overrides (gitignored)
+3. Environment variables / `.env` — `BROWSER`, `HEADLESS`, `BASE_URL`, `GRID_URL`,
+   `EXPLICIT_WAIT`, `PAGE_LOAD_TIMEOUT`, `API_TIMEOUT`, `TEST_USERNAME`,
+   `TEST_PASSWORD`, `RUN_DESTRUCTIVE`, `LOG_LEVEL`
+4. CLI flags — `--browser`, `--headless`, `--base-url`, `--run-destructive`
 
-**4. Generate Allure Results during execution:**
-```bash
-pytest --alluredir=reports/allure-results
-```
+Invalid configuration fails fast with an actionable message (for example, a non-zero
+`implicit_wait` is rejected because the framework uses explicit waits only).
 
-## Generate Reports
-After running the tests with `--alluredir`, you can open the Allure 3 report:
-*(Note: Requires Allure 3 CLI (`npm install -g allure`) to be installed on your system)*
+## Running tests
+
+| Command | What it runs |
+|---------|--------------|
+| `pytest -m smoke` | Fast read-only confidence checks |
+| `pytest -m regression` | Broader read-only functional coverage |
+| `pytest -m datadriven` | Excel-driven login matrix |
+| `pytest -m "api or security"` | REST + passive security checks |
+| `pytest -m accessibility` | axe-core WCAG audits |
+| `pytest -m performance` | Navigation timing and API latency |
+| `pytest -m unit` | Offline unit tests (no browser, no credentials) |
+| `pytest -n 4` | Parallel execution with xdist |
+| `pytest --run-destructive` | Explicitly enables data-mutating tests |
+| `pytest --headless --browser firefox` | Runtime overrides |
+
+Generate the Allure report:
+
 ```bash
-allure open reports/allure-results
-```
-Or generate a static report folder:
-```bash
+allure open reports/allure-results        # Allure 3 (results directory)
 allure generate reports/allure-results -o reports/allure-report --clean
 ```
 
-## CI/CD integration (GitHub Actions)
-The project includes a `.github/workflows/pytest-automation.yml` file. Upon pushing code or creating a PR to the `main` branch, GitHub Actions will:
-1. Provision an Ubuntu runner.
-2. Install Python 3.10 and Google Chrome.
-3. Install dependencies.
-4. Generate the test data.
-5. Execute PyTest with Allure enabled.
-6. Upload the generated Allure results as workflow artifacts.
+## Quality gates
 
-## Future Scope
-- Add Docker support for containerized test execution.
-- Implement API Testing to create preconditions (hybrid framework).
-- Integrate Slack/Email notifications on test completion.
-- Integrate BrowserStack or SauceLabs for cloud execution.
+```bash
+ruff check .                 # lint
+ruff format --check .        # formatting
+mypy                         # static types (utilities, pages, conftest)
+pytest -m unit --cov=utilities --cov-report=term-missing   # coverage gate (60%)
+bandit -r utilities pages conftest.py testdata -ll -q      # security scan
+pip-audit --strict           # dependency vulnerabilities
+```
+
+Install the git hook so the fast gates run before every commit:
+
+```bash
+pre-commit install
+pre-commit run --all-files
+```
+
+See [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md) for thresholds and rationale.
+
+## CI pipeline
+
+`.github/workflows/pytest-automation.yml` runs:
+
+| Job | Needs secrets | Purpose |
+|-----|---------------|---------|
+| `lint` | no | ruff, mypy, bandit, pip-audit |
+| `unit` | no | Offline unit tests + coverage/JUnit artifacts |
+| `preflight` | – | Detects whether test credentials are configured |
+| `e2e` | yes | Smoke + regression in headless Chrome, Allure results |
+| `integration` | yes | API, accessibility, performance, security |
+
+Fork pull requests without secrets skip the integration jobs with a warning instead of
+failing. Credentials are injected from repository secrets and never printed.
+
+## Safety and secrets
+
+- `.env` and generated `testdata/login.xlsx` are gitignored; pre-commit blocks `.env`.
+- Passwords are masked in logs (`********`).
+- `destructive` tests require `RUN_DESTRUCTIVE=1` **and** are written with cleanup blocks.
+- The default target is a **shared public demo**: keep mutating runs rare and short-lived.
+
+## Documentation
+
+- [Architecture and design decisions](docs/ARCHITECTURE.md)
+- [Test strategy](docs/TEST_STRATEGY.md)
+- [Quality gates](docs/QUALITY_GATES.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| `Missing TEST_USERNAME or TEST_PASSWORD` | Copy `.env.example` to `.env` and fill both values |
+| Driver download blocked | Set `GRID_URL` to a Selenium Grid, or install a matching driver manually |
+| Demo is slow/timing out | Raise `EXPLICIT_WAIT` / `PAGE_LOAD_TIMEOUT`; re-run during off-peak hours |
+| Destructive test skipped | Set `RUN_DESTRUCTIVE=1` or pass `--run-destructive` |
+| Allure shows no environment | Ensure `reports/allure-results` is writable; metadata is written at session start |
+
+## License
+
+MIT — see [LICENSE](LICENSE).
