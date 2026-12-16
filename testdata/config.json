@@ -2,6 +2,8 @@
     "base_url": "https://opensource-demo.orangehrmlive.com/",
     "browser": "chrome",
     "headless": false,
-    "implicit_wait": 10,
-    "explicit_wait": 15
+    "implicit_wait": 0,
+    "explicit_wait": 15,
+    "page_load_timeout": 45,
+    "api_timeout": 20
 }

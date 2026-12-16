@@ -1,9 +1,12 @@
-selenium
-pytest
-pytest-html
-pytest-xdist
-allure-pytest
-openpyxl
-Faker
-webdriver-manager
-python-dotenv
+# Runtime dependencies for the test framework
+selenium>=4.25,<5
+pytest>=8.3,<10
+pytest-xdist>=3.6,<4
+allure-pytest>=2.13,<3
+openpyxl>=3.1,<4
+Faker>=25
+python-dotenv>=1.0,<2
+requests>=2.31,<3
+axe-selenium-python>=3.0,<4
+# Optional fallback if Selenium Manager cannot resolve a driver
+webdriver-manager>=4.0,<5
