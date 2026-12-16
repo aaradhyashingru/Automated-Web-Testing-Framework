@@ -1,4 +1,5 @@
 import os
+
 import openpyxl
 from dotenv import load_dotenv
 
@@ -16,9 +17,7 @@ def create_login_testdata():
     invalid_pass = os.environ.get("INVALID_PASSWORD", "invalid_pass")
 
     if not username or not password:
-        raise ValueError(
-            "Missing TEST_USERNAME or TEST_PASSWORD. Copy .env.example to .env and set your credentials."
-        )
+        raise ValueError("Missing TEST_USERNAME or TEST_PASSWORD. Copy .env.example to .env and set your credentials.")
 
     filepath = os.path.join(os.path.dirname(__file__), "login.xlsx")
 
