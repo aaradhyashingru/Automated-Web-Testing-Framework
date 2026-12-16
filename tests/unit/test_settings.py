@@ -1,0 +1,160 @@
+"""Offline unit tests for configuration loading and validation."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from utilities.config_reader import ConfigReader
+from utilities.settings import (
+    ConfigurationError,
+    Settings,
+    configure_settings,
+    get_settings,
+    reset_settings,
+)
+
+pytestmark = pytest.mark.unit
+
+
+def write_config(root: Path, payload: dict[str, object]) -> Path:
+    testdata = root / "testdata"
+    testdata.mkdir(parents=True, exist_ok=True)
+    config_file = testdata / "config.json"
+    config_file.write_text(json.dumps(payload), encoding="utf-8")
+    return config_file
+
+
+@pytest.fixture(autouse=True)
+def clean_settings() -> None:
+    reset_settings()
+
+
+@pytest.fixture
+def isolated_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (
+        "TEST_USERNAME",
+        "TEST_PASSWORD",
+        "BROWSER",
+        "BASE_URL",
+        "HEADLESS",
+        "GRID_URL",
+        "RUN_DESTRUCTIVE",
+        "EXPLICIT_WAIT",
+        "IMPLICIT_WAIT",
+        "CI",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_local_file_and_env_override_defaults(
+    tmp_path: Path, isolated_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_config(
+        tmp_path,
+        {"base_url": "https://example.com/", "browser": "chrome", "headless": False, "implicit_wait": 0},
+    )
+    (tmp_path / "testdata" / "config.local.json").write_text(json.dumps({"browser": "edge"}), encoding="utf-8")
+    monkeypatch.setenv("TEST_USERNAME", "unit_user")
+    monkeypatch.setenv("TEST_PASSWORD", "unit_pass")
+    monkeypatch.setenv("HEADLESS", "true")
+    monkeypatch.setenv("EXPLICIT_WAIT", "25")
+
+    settings = Settings.load(project_root=tmp_path)
+
+    assert settings.browser == "edge"
+    assert settings.headless is True
+    assert settings.explicit_wait == 25
+    assert settings.default_user == "unit_user"
+    assert settings.default_password == "unit_pass"
+    assert settings.implicit_wait == 0
+
+
+def test_explicit_overrides_beat_environment(
+    tmp_path: Path, isolated_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_config(tmp_path, {"base_url": "https://example.com/"})
+    monkeypatch.setenv("TEST_USERNAME", "env_user")
+    monkeypatch.setenv("TEST_PASSWORD", "env_pass")
+    monkeypatch.setenv("BROWSER", "chrome")
+
+    settings = Settings.load(
+        project_root=tmp_path,
+        overrides={"browser": "firefox", "headless": True, "base_url": "https://override.example/"},
+    )
+
+    assert settings.browser == "firefox"
+    assert settings.headless is True
+    assert settings.base_url == "https://override.example/"
+
+
+def test_missing_credentials_raise_actionable_error(tmp_path: Path, isolated_env: None) -> None:
+    write_config(tmp_path, {"base_url": "https://example.com/"})
+    with pytest.raises(ConfigurationError, match="Missing TEST_USERNAME or TEST_PASSWORD"):
+        Settings.load(project_root=tmp_path)
+
+
+def test_unsupported_browser_rejected(tmp_path: Path, isolated_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    write_config(tmp_path, {"browser": "safari"})
+    monkeypatch.setenv("TEST_USERNAME", "user")
+    monkeypatch.setenv("TEST_PASSWORD", "pass")
+    with pytest.raises(ConfigurationError, match="not supported"):
+        Settings.load(project_root=tmp_path)
+
+
+def test_implicit_wait_must_be_zero(tmp_path: Path, isolated_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    write_config(tmp_path, {"implicit_wait": 10})
+    monkeypatch.setenv("TEST_USERNAME", "user")
+    monkeypatch.setenv("TEST_PASSWORD", "pass")
+    with pytest.raises(ConfigurationError, match="implicit_wait must be 0"):
+        Settings.load(project_root=tmp_path)
+
+
+def test_invalid_base_url_rejected() -> None:
+    with pytest.raises(ConfigurationError, match="base_url"):
+        Settings(base_url="example.com", default_user="u", default_password="p")
+
+
+def test_invalid_timeout_rejected() -> None:
+    with pytest.raises(ConfigurationError, match="explicit_wait"):
+        Settings(base_url="https://example.com/", explicit_wait=0, default_user="u", default_password="p")
+
+
+def test_grid_url_validation() -> None:
+    with pytest.raises(ConfigurationError, match="grid_url"):
+        Settings(base_url="https://example.com/", grid_url="localhost:4444", default_user="u", default_password="p")
+
+
+def test_password_is_not_exposed_by_repr() -> None:
+    settings = Settings(base_url="https://example.com/", default_user="u", default_password="topsecret")
+    assert "topsecret" not in repr(settings)
+
+
+def test_settings_singleton_and_reset() -> None:
+    settings = Settings(base_url="https://example.com/", default_user="u", default_password="p")
+    configure_settings(settings)
+    assert get_settings() is settings
+    reset_settings()
+    assert get_settings() is not settings
+
+
+def test_with_overrides_creates_new_instance() -> None:
+    base = Settings(base_url="https://example.com/", default_user="u", default_password="p")
+    updated = base.with_overrides(browser="edge")
+    assert updated.browser == "edge"
+    assert base.browser == "chrome"
+
+
+def test_legacy_config_reader_returns_dict(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write_config(tmp_path, {"base_url": "https://legacy.example/", "implicit_wait": 0})
+    monkeypatch.setattr("utilities.config_reader.__file__", str(tmp_path / "utilities" / "config_reader.py"))
+    monkeypatch.setenv("TEST_USERNAME", "legacy_user")
+    monkeypatch.setenv("TEST_PASSWORD", "legacy_pass")
+
+    config = ConfigReader.read_config()
+
+    assert config["base_url"] == "https://legacy.example/"
+    assert config["default_user"] == "legacy_user"
+    assert config["browser"] == "chrome"

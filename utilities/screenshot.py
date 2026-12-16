@@ -1,25 +1,28 @@
+"""Failure screenshot capture."""
+
+from __future__ import annotations
+
 import os
 import re
 from datetime import datetime
 
+from selenium.webdriver.remote.webdriver import WebDriver
+
 
 class ScreenshotUtil:
     @staticmethod
-    def capture_screenshot(driver, test_name):
-        """
-        Captures a screenshot of the current browser window and saves it to the screenshots directory.
-        """
+    def capture_screenshot(driver: WebDriver, test_name: str) -> str | None:
+        """Save a screenshot for ``test_name`` and return its path (or None on failure)."""
         screenshots_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "screenshots")
         os.makedirs(screenshots_dir, exist_ok=True)
 
         safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(test_name)).strip("_") or "screenshot"
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"{safe_name}_{timestamp}.png"
-        filepath = os.path.join(screenshots_dir, filename)
+        filepath = os.path.join(screenshots_dir, f"{safe_name}_{timestamp}.png")
 
         try:
             driver.save_screenshot(filepath)
             return filepath
-        except Exception as e:
-            print(f"Failed to capture screenshot: {e}")
+        except Exception as exc:
+            print(f"Failed to capture screenshot: {exc}")
             return None
