@@ -132,12 +132,19 @@ def test_password_is_not_exposed_by_repr() -> None:
     assert "topsecret" not in repr(settings)
 
 
-def test_settings_singleton_and_reset() -> None:
+def test_settings_singleton_and_reset(tmp_path: Path, isolated_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    write_config(tmp_path, {"base_url": "https://example.com/"})
+    monkeypatch.setattr("utilities.settings.PROJECT_ROOT", tmp_path)
+    monkeypatch.setenv("TEST_USERNAME", "reset_user")
+    monkeypatch.setenv("TEST_PASSWORD", "reset_pass")
+
     settings = Settings(base_url="https://example.com/", default_user="u", default_password="p")
     configure_settings(settings)
     assert get_settings() is settings
     reset_settings()
-    assert get_settings() is not settings
+    reloaded = get_settings()
+    assert reloaded is not settings
+    assert reloaded.default_user == "reset_user"
 
 
 def test_with_overrides_creates_new_instance() -> None:
