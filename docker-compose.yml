@@ -1,0 +1,38 @@
+# Optional self-hosted OrangeHRM target for safe destructive, load, and security testing.
+# Copy .env.example to .env and set ORANGEHRM_DB_PASSWORD / ORANGEHRM_DB_ROOT_PASSWORD before starting:
+#   docker compose up -d
+# Then run tests against it with:
+#   BASE_URL=http://localhost:8080 ALLOW_INSECURE_HTTP=1 RUN_DESTRUCTIVE=1 pytest -m "smoke or regression"
+
+services:
+  db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_DATABASE: orangehrm
+      MARIADB_USER: orangehrm
+      MARIADB_PASSWORD: ${ORANGEHRM_DB_PASSWORD:?Set ORANGEHRM_DB_PASSWORD in .env}
+      MARIADB_ROOT_PASSWORD: ${ORANGEHRM_DB_ROOT_PASSWORD:?Set ORANGEHRM_DB_ROOT_PASSWORD in .env}
+    volumes:
+      - orangehrm_db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  orangehrm:
+    image: orangehrm/orangehrm:5.7
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      ORANGEHRM_DATABASE_HOST: db
+      ORANGEHRM_DATABASE_PORT: "3306"
+      ORANGEHRM_DATABASE_NAME: orangehrm
+      ORANGEHRM_DATABASE_USER: orangehrm
+      ORANGEHRM_DATABASE_PASSWORD: ${ORANGEHRM_DB_PASSWORD:?Set ORANGEHRM_DB_PASSWORD in .env}
+
+volumes:
+  orangehrm_db:

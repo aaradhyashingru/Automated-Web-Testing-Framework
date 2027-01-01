@@ -7,6 +7,7 @@ from typing import ClassVar
 from selenium.webdriver.common.by import By
 
 from pages.base_page import BasePage
+from utilities.waits import xpath_literal
 
 
 class DashboardPage(BasePage):
@@ -42,7 +43,7 @@ class DashboardPage(BasePage):
         return [element.text.strip() for element in self.find_all(self.MENU_ITEMS) if element.text.strip()]
 
     def navigate_to(self, module_name: str) -> None:
-        locator = (By.XPATH, f"//span[normalize-space()='{module_name}']")
+        locator = (By.XPATH, f"//span[normalize-space()={xpath_literal(module_name)}]")
         self.click_element(locator)
         fragment = self.MODULE_URL_FRAGMENTS.get(module_name.strip().lower(), module_name.strip().lower())
         self.wait.until(

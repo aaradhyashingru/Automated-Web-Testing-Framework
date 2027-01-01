@@ -11,8 +11,10 @@ explicit waits only.
 from __future__ import annotations
 
 import logging
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import cast
 
 from selenium import webdriver
@@ -22,6 +24,13 @@ from selenium.webdriver.remote.webdriver import WebDriver
 from utilities.settings import SUPPORTED_BROWSERS, Settings
 
 logger = logging.getLogger("qa.DriverFactory")
+
+
+def _needs_no_sandbox(settings: Settings) -> bool:
+    """Enable --no-sandbox only when explicitly requested or inside a Linux container."""
+    if settings.container_no_sandbox:
+        return True
+    return sys.platform.startswith("linux") and Path("/.dockerenv").exists()
 
 
 class DriverFactory:
@@ -55,8 +64,9 @@ class DriverFactory:
             options.add_argument("--headless=new")
             options.add_argument("--window-size=1920,1080")
             options.add_argument("--disable-gpu")
-            options.add_argument("--no-sandbox")
-            options.add_argument("--disable-dev-shm-usage")
+            if _needs_no_sandbox(settings):
+                options.add_argument("--no-sandbox")
+                options.add_argument("--disable-dev-shm-usage")
         else:
             options.add_argument("--start-maximized")
 
@@ -144,19 +154,6 @@ class DriverFactory:
         driver.implicitly_wait(0)
         driver.set_page_load_timeout(settings.page_load_timeout)
         driver.set_script_timeout(settings.page_load_timeout)
-
-    @classmethod
-    def get_driver(cls, browser_name: str, headless: bool = False) -> WebDriver:
-        """Legacy entry point retained for scripts and older tests."""
-        browser = cls.validate_browser(browser_name)
-        settings = cls._legacy_settings().with_overrides(browser=browser, headless=headless)
-        return cls.create(settings)
-
-    @staticmethod
-    def _legacy_settings() -> Settings:
-        from utilities.settings import get_settings
-
-        return get_settings()
 
     @classmethod
     @contextmanager

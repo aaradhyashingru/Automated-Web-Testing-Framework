@@ -8,13 +8,14 @@
 | API | Auth boundary, PIM employees, Admin users, dashboard endpoint schema | Write endpoints, pagination edge cases |
 | Accessibility | axe-core audits on login, dashboard, PIM, Admin | Full WCAG manual audit, keyboard-only flows |
 | Performance | Frontend navigation timing, API latency SLA (5 s) | Load/stress, Core Web Vitals budgets |
-| Security | HTTPS, CSP/HSTS/nosniff, cookie flags, unauthenticated access | Authenticated pen-testing, CSRF abuse cases |
+| Security | HTTPS, CSP/HSTS/nosniff, cookie flags, session rotation/logout invalidation, invalid CSRF rejection, unauthenticated access | Authenticated pen-testing, active fuzzing |
 
 ## Test levels
 
 1. **Unit (`-m unit`)** — offline; no browser, no credentials. Covers settings validation,
-   driver option builders, wait helpers, endpoint builders, API token parsing and data
-   factories. Coverage gate: **60 % of `utilities/`** (branch coverage).
+   driver option builders, wait helpers, endpoint builders, API token parsing, log/HTML
+   redaction, conftest hooks, and data factories. Coverage gate: **70 % of `utilities/`**
+   (branch coverage).
 2. **Smoke (`-m smoke`)** — a handful of read-only journeys that prove the environment is
    usable (login → dashboard → logout, sidebar navigation).
 3. **Regression (`-m regression`)** — broader read-only coverage of the covered modules.
@@ -48,7 +49,7 @@ The default target is a **shared public demo**. Therefore:
 
 1. `ruff check` and `ruff format --check` clean.
 2. `mypy` clean.
-3. `pytest -m unit` green with coverage ≥ 60 %.
+3. `pytest -m unit` green with coverage ≥ 70 %.
 4. Relevant suite (`smoke`, `regression`, `api`, ...) green locally or in CI.
 5. No secrets, credentials, or generated artifacts added to git.
 

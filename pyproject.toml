@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "orangehrm-test-framework"
-version = "2.0.0"
-description = "Industry-grade Selenium + PyTest framework for OrangeHRM (POM, Allure, API, a11y, security and performance checks)"
+version = "2.1.0"
+description = "Selenium + PyTest framework for OrangeHRM (POM, Allure, API, a11y, security and performance checks)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "QA Engineering" }]
+authors = [{ name = "Aaradhya Shingru" }]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Framework :: Pytest",
@@ -46,7 +46,7 @@ omit = ["*/__pycache__/*"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
-fail_under = 60
+fail_under = 70
 exclude_lines = [
   "pragma: no cover",
   "if TYPE_CHECKING:",
@@ -57,15 +57,12 @@ exclude_lines = [
 line-length = 120
 target-version = "py310"
 src = ["."]
-extend-exclude = [".venv", "reports", "logs", "screenshots", "Allure Web Report"]
+extend-exclude = [".venv", "reports", "logs", "screenshots"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "PT", "RUF", "S"]
 ignore = [
-  "S101",   # asserts are the assertion mechanism in tests
-  "S105",   # hard-coded test passwords
-  "S106",   # hard-coded function-argument passwords
-  "S108",   # temp dir usage in tests
+  "S101",   # asserts are the assertion mechanism in tests and page verifications
   "RUF001", # ambiguous unicode in docstrings
   "N812",   # `expected_conditions as EC` is the de-facto Selenium convention
 ]

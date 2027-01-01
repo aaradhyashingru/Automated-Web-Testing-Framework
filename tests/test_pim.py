@@ -28,18 +28,18 @@ class TestPIM:
 
         try:
             pim_page.add_employee(employee.first_name, employee.last_name, employee_id=employee.employee_id)
-            pim_page.search_employee_by_name(employee.first_name)
+            pim_page.search_employee_by_id(employee.employee_id)
             rows = pim_page.get_employee_rows()
-            assert any(employee.first_name in row for row in rows), (
-                f"Created employee '{employee.first_name}' not found in {rows}"
+            assert any(employee.employee_id in row for row in rows), (
+                f"Created employee '{employee.employee_id}' not found in {rows}"
             )
         finally:
-            # Attempt cleanup even when an assertion above failed mid-creation.
+            # Always clean up by exact unique employee_id to avoid touching other records.
             try:
-                pim_page.delete_employee_by_name(employee.first_name)
-            except Exception as exc:  # cleanup must not mask the real failure
+                pim_page.delete_employee_by_id(employee.employee_id)
+            except Exception as exc:  # cleanup must not mask the primary failure
                 allure.attach(
-                    f"Cleanup issue for {employee.full_name}: {exc}",
+                    f"Cleanup issue for employee_id={employee.employee_id}: {exc}",
                     name="cleanup_warning",
                     attachment_type=allure.attachment_type.TEXT,
                 )

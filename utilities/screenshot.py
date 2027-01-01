@@ -8,6 +8,10 @@ from datetime import datetime
 
 from selenium.webdriver.remote.webdriver import WebDriver
 
+from utilities.logger import Logger
+
+logger = Logger.get_logger("ScreenshotUtil")
+
 
 class ScreenshotUtil:
     @staticmethod
@@ -24,5 +28,5 @@ class ScreenshotUtil:
             driver.save_screenshot(filepath)
             return filepath
         except Exception as exc:
-            print(f"Failed to capture screenshot: {exc}")
+            logger.warning("Failed to capture screenshot for %s: %s", safe_name, exc)
             return None

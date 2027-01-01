@@ -5,7 +5,7 @@
 ```bash
 python -m venv .venv
 source .venv/Scripts/activate
-pip install -r requirements-dev.txt
+pip install --require-hashes -r requirements-dev.lock
 pre-commit install
 cp .env.example .env    # set TEST_USERNAME / TEST_PASSWORD
 ```
@@ -31,6 +31,7 @@ cp .env.example .env    # set TEST_USERNAME / TEST_PASSWORD
 - Line length 120, double quotes, ruff-enforced import order.
 - No locators in tests; no configuration parsing outside `utilities/settings.py`.
 - No `time.sleep` in page objects — express a condition in `utilities/waits.py`.
+- Use `xpath_literal()` when interpolating dynamic text into XPath predicates.
 - New mutating tests **must** carry `@pytest.mark.destructive` and clean up after themselves.
 - New markers must be registered in `pyproject.toml` (`--strict-markers` is enabled).
 

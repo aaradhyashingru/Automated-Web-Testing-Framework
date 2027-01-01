@@ -1,14 +1,10 @@
 """Typed, validated application settings.
 
-This module is the single source of configuration truth for the framework. All
-configuration is merged in a deterministic order:
-
+Configuration merge order (later wins):
 1. ``testdata/config.json`` (committed defaults)
 2. ``testdata/config.local.json`` (developer overrides, gitignored)
 3. Environment variables / ``.env`` (``BASE_URL``, ``BROWSER``, ``HEADLESS`` ...)
 4. Explicit keyword overrides (pytest CLI options)
-
-Nothing else in the framework should parse configuration files directly.
 """
 
 from __future__ import annotations
@@ -21,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
+
+from utilities.logger import clear_registered_secrets, register_secret
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 TESTDATA_DIR = PROJECT_ROOT / "testdata"
@@ -80,6 +78,10 @@ class Settings:
     invalid_user: str = "invalid_user"
     invalid_password: str = field(default="invalid_pass", repr=False)
     run_destructive: bool = False
+    allow_insecure_http: bool = False
+    attach_page_source: bool = True
+    container_no_sandbox: bool = False
+    artifact_retention_days: int = 14
     artifacts_dir: Path = field(default_factory=lambda: PROJECT_ROOT / "reports")
     screenshots_dir: Path = field(default_factory=lambda: PROJECT_ROOT / "screenshots")
     logs_dir: Path = field(default_factory=lambda: PROJECT_ROOT / "logs")
@@ -87,9 +89,8 @@ class Settings:
     def __post_init__(self) -> None:
         if self.browser not in SUPPORTED_BROWSERS:
             raise ConfigurationError(f"Browser '{self.browser}' is not supported. Use {', '.join(SUPPORTED_BROWSERS)}.")
-        if not self.base_url.startswith(("http://", "https://")):
-            raise ConfigurationError(f"base_url must start with http(s)://, got {self.base_url!r}")
-        for name in ("explicit_wait", "page_load_timeout", "api_timeout"):
+        self._validate_url(self.base_url, "base_url")
+        for name in ("explicit_wait", "page_load_timeout", "api_timeout", "artifact_retention_days"):
             if getattr(self, name) <= 0:
                 raise ConfigurationError(f"{name} must be greater than zero")
         if self.implicit_wait != 0:
@@ -97,30 +98,20 @@ class Settings:
                 "implicit_wait must be 0: the framework uses explicit waits only to avoid "
                 "flaky double-wait behaviour. Set 'implicit_wait': 0 in config.json."
             )
-        if self.grid_url is not None and not self.grid_url.startswith(("http://", "https://")):
-            raise ConfigurationError("grid_url must be an http(s) URL when provided")
+        if self.grid_url is not None:
+            self._validate_url(self.grid_url, "grid_url")
+
+    def _validate_url(self, url: str, name: str) -> None:
+        if not url.startswith(("http://", "https://")):
+            raise ConfigurationError(f"{name} must start with http(s)://, got {url!r}")
+        if url.startswith("http://") and not self.allow_insecure_http:
+            raise ConfigurationError(
+                f"{name} uses insecure http:// ({url!r}). Use https:// or set ALLOW_INSECURE_HTTP=1 for local dev."
+            )
 
     @property
     def allure_results_dir(self) -> Path:
         return self.artifacts_dir / "allure-results"
-
-    def as_dict(self) -> dict[str, Any]:
-        """Legacy dictionary view used by older callers and tests."""
-        return {
-            "base_url": self.base_url,
-            "browser": self.browser,
-            "headless": self.headless,
-            "implicit_wait": self.implicit_wait,
-            "explicit_wait": self.explicit_wait,
-            "page_load_timeout": self.page_load_timeout,
-            "api_timeout": self.api_timeout,
-            "grid_url": self.grid_url,
-            "default_user": self.default_user,
-            "default_password": self.default_password,
-            "invalid_username": self.invalid_user,
-            "invalid_password": self.invalid_password,
-            "run_destructive": self.run_destructive,
-        }
 
     @classmethod
     def load(
@@ -141,34 +132,44 @@ class Settings:
             raw = os.environ.get(name)
             return raw if raw is not None and raw.strip() != "" else None
 
-        if env("BASE_URL"):
-            config["base_url"] = env("BASE_URL")
-        if env("BROWSER"):
-            config["browser"] = env("BROWSER")
-        if env("GRID_URL"):
-            config["grid_url"] = env("GRID_URL")
-        if env("TEST_USERNAME"):
-            config["default_user"] = env("TEST_USERNAME")
-        if env("TEST_PASSWORD"):
-            config["default_password"] = env("TEST_PASSWORD")
-        if env("INVALID_USERNAME"):
-            config["invalid_user"] = env("INVALID_USERNAME")
-        if env("INVALID_PASSWORD"):
-            config["invalid_password"] = env("INVALID_PASSWORD")
-        if env("HEADLESS") is not None:
-            config["headless"] = _as_bool(env("HEADLESS"))
-        if env("RUN_DESTRUCTIVE") is not None:
-            config["run_destructive"] = _as_bool(env("RUN_DESTRUCTIVE"))
+        str_map = {
+            "base_url": "BASE_URL",
+            "browser": "BROWSER",
+            "grid_url": "GRID_URL",
+            "default_user": "TEST_USERNAME",
+            "default_password": "TEST_PASSWORD",  # nosec B105
+            "invalid_user": "INVALID_USERNAME",
+            "invalid_password": "INVALID_PASSWORD",  # nosec B105
+        }
+        for key, name in str_map.items():
+            if env(name):
+                config[key] = env(name)
+
+        bool_map = {
+            "headless": "HEADLESS",
+            "run_destructive": "RUN_DESTRUCTIVE",
+            "allow_insecure_http": "ALLOW_INSECURE_HTTP",
+            "attach_page_source": "ATTACH_PAGE_SOURCE",
+            "container_no_sandbox": "CHROME_NO_SANDBOX",
+        }
+        for key, name in bool_map.items():
+            if env(name) is not None:
+                config[key] = _as_bool(env(name))
+
         for key, name in (
             ("explicit_wait", "EXPLICIT_WAIT"),
             ("page_load_timeout", "PAGE_LOAD_TIMEOUT"),
             ("api_timeout", "API_TIMEOUT"),
+            ("artifact_retention_days", "ARTIFACT_RETENTION_DAYS"),
         ):
             if env(name) is not None:
                 config[key] = _as_positive_int(env(name), name)
 
-        if "CI" in os.environ and "headless" not in (overrides or {}):
-            config["headless"] = True
+        if "CI" in os.environ:
+            if "headless" not in (overrides or {}) and env("HEADLESS") is None:
+                config["headless"] = True
+            if "attach_page_source" not in (overrides or {}) and env("ATTACH_PAGE_SOURCE") is None:
+                config["attach_page_source"] = False
 
         if overrides:
             config.update({key: value for key, value in overrides.items() if value is not None})
@@ -194,6 +195,10 @@ class Settings:
                 "invalid_user",
                 "invalid_password",
                 "run_destructive",
+                "allow_insecure_http",
+                "attach_page_source",
+                "container_no_sandbox",
+                "artifact_retention_days",
             )
             if key in config
         }
@@ -204,9 +209,14 @@ class Settings:
         fields["explicit_wait"] = _as_positive_int(config.get("explicit_wait", 15), "explicit_wait")
         fields["page_load_timeout"] = _as_positive_int(config.get("page_load_timeout", 45), "page_load_timeout")
         fields["api_timeout"] = _as_positive_int(config.get("api_timeout", 20), "api_timeout")
+        fields["artifact_retention_days"] = _as_positive_int(
+            config.get("artifact_retention_days", 14), "artifact_retention_days"
+        )
         if fields.get("grid_url") == "":
             fields["grid_url"] = None
-        fields["run_destructive"] = _as_bool(config.get("run_destructive", False))
+        for flag in ("run_destructive", "allow_insecure_http", "container_no_sandbox"):
+            fields[flag] = _as_bool(config.get(flag, False))
+        fields["attach_page_source"] = _as_bool(config.get("attach_page_source", True), default=True)
         fields["default_user"] = user
         fields["default_password"] = password
 
@@ -221,20 +231,24 @@ _settings: Settings | None = None
 
 
 def configure_settings(settings: Settings) -> None:
-    """Install the process-wide settings instance (called once by conftest)."""
+    """Install the process-wide settings instance and register secrets for log redaction."""
     global _settings
     _settings = settings
+    register_secret(settings.default_password)
+    register_secret(settings.invalid_password)
 
 
 def get_settings() -> Settings:
     """Return the active settings, loading from disk/env on first use."""
     global _settings
     if _settings is None:
-        _settings = Settings.load()
+        configure_settings(Settings.load())
+    assert _settings is not None
     return _settings
 
 
 def reset_settings() -> None:
-    """Clear the cached settings (used by unit tests)."""
+    """Clear cached settings and registered secrets (used by unit tests)."""
     global _settings
     _settings = None
+    clear_registered_secrets()

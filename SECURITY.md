@@ -10,10 +10,15 @@ the operator.
 
 - Credentials live only in `.env` (gitignored) or CI repository secrets.
 - `.env.example` contains placeholders only.
-- `pre-commit` blocks staged `.env` files; `detect-private-key` blocks key material.
-- Logs mask passwords (`********`); Allure attachments contain page source and URLs, so do
-  not run against environments containing real personal data.
-- Test data files (`testdata/login.xlsx`) are generated locally and gitignored.
+- `pre-commit` (`block-secret-files`) blocks staged `.env`, `.env.*` (except `.env.example`),
+  `testdata/login.xlsx`, `testdata/config.local.json`, and key/certificate files;
+  `detect-private-key` blocks key material.
+- A centralized `SecretRedactingFilter` masks registered secrets (`********`) across all log
+  handlers, and `ATTACH_PAGE_SOURCE` defaults to `0` in CI (when enabled, hidden inputs,
+  CSRF tokens, and URL query-string values are redacted).
+- Test data files (`testdata/login.xlsx`) store symbolic keys only (no plaintext passwords on
+  disk), are generated locally, and are gitignored.
+- Cleartext `http://` targets require explicit `ALLOW_INSECURE_HTTP=1`.
 
 ## Reporting a vulnerability
 
@@ -36,8 +41,10 @@ this repository. This framework only automates the public demo.
 
 ## Dependency hygiene
 
+`requirements.lock` and `requirements-dev.lock` pin every dependency with SHA-256 hashes.
 `pip-audit --strict` runs in CI and fails on known advisories. `bandit` scans framework
-sources. Dependency bumps are reviewed like code.
+sources at all severities, Ruff enforces `S105`/`S106`/`S108` outside `tests/**`, and
+GitHub Actions are pinned to full commit SHAs with weekly Dependabot updates.
 
 ## Supported versions
 

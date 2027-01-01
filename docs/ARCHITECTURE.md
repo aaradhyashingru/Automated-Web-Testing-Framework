@@ -17,15 +17,13 @@ Rules enforced by review:
 
 ## Configuration model
 
-`utilities/settings.py` defines a frozen dataclass with `__post_init__` validation.
+`utilities/settings.py` defines a frozen dataclass with `__post_init__` validation
+and enforces `https://` unless `ALLOW_INSECURE_HTTP=1` is set.
 Loading is explicit and deterministic:
 
 ```
 config.json → config.local.json → environment/.env → CLI overrides
 ```
-
-The legacy `ConfigReader.read_config()` facade remains for external scripts but simply
-delegates to `Settings.load()`, so there is exactly one parsing path.
 
 ## Browser lifecycle
 
@@ -44,11 +42,10 @@ failed assertion can never leak a browser process.
 
 `pages/base_page.py` provides:
 
-- `find`, `is_visible`, `wait_for_any_visible` — bounded explicit waits;
-- `click_element` — clickability wait, scroll, retry, JavaScript fallback;
-- `enter_text` — clear + type with password masking in logs;
-- `search_and_wait_for_results` — waits until the result set actually reflects the query,
-  avoiding the classic "assert before the table refreshed" race.
+- `find`, `is_visible`, `wait_for_any_visible` — bounded explicit waits delegating to `utilities/waits.py`;
+- `click_element` — clickability wait, scroll, retry (JS click disabled by default);
+- `enter_text` — cross-platform select-all + clear + type with password masking;
+- `search_and_wait_for_results` — waits for loaders to clear and results to match the query or empty state.
 
 `utilities/waits.py` hosts reusable polling conditions (`wait_count`, `wait_invisible`,
 `wait_stable`, ...) for future page objects.

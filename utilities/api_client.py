@@ -16,25 +16,54 @@ class ApiError(RuntimeError):
     """Raised when an expected API precondition cannot be met."""
 
 
-class OrangeHRMApiClient:
-    """Session-aware client with bounded retries for idempotent requests."""
+def parse_set_cookie_flags(header_value: str) -> dict[str, Any]:
+    """Parse security attributes from a raw ``Set-Cookie`` response header."""
+    parts = [part.strip() for part in header_value.split(";")]
+    name_value = parts[0] if parts else ""
+    name = name_value.split("=", 1)[0].strip()
+    flags: dict[str, Any] = {"name": name, "secure": False, "httponly": False, "samesite": None}
+    for attr in parts[1:]:
+        lower = attr.lower()
+        if lower == "secure":
+            flags["secure"] = True
+        elif lower == "httponly":
+            flags["httponly"] = True
+        elif lower.startswith("samesite="):
+            flags["samesite"] = lower.split("=", 1)[1].strip()
+    return flags
 
-    def __init__(self, base_url: str, timeout: int = 20, retries: int = 2) -> None:
-        self.base_url = base_url.rstrip("/")
+
+class OrangeHRMApiClient:
+    """Session-aware client with bounded retries for transient gateway/rate-limit errors."""
+
+    def __init__(
+        self,
+        base_url: str,
+        timeout: int = 20,
+        retries: int = 2,
+        allow_insecure_http: bool = False,
+    ) -> None:
+        normalized = base_url.rstrip("/")
+        if normalized.startswith("http://") and not allow_insecure_http:
+            raise ApiError("Refusing insecure http:// base_url. Use https:// or set allow_insecure_http=True.")
+        self.base_url = normalized
         self.timeout = timeout
+        self.allow_insecure_http = allow_insecure_http
         self.session = requests.Session()
         self.session.headers.update({"Accept": "application/json, text/html;q=0.9"})
+        # Do not retry HTTP 500: real backend errors should fail tests loudly.
         retry = Retry(
             total=retries,
             connect=retries,
             read=retries,
             backoff_factor=0.3,
-            status_forcelist=(429, 500, 502, 503, 504),
+            status_forcelist=(429, 502, 503, 504),
             allowed_methods=frozenset({"GET", "HEAD", "OPTIONS"}),
         )
         adapter = HTTPAdapter(max_retries=retry)
         self.session.mount("https://", adapter)
-        self.session.mount("http://", adapter)
+        if allow_insecure_http:
+            self.session.mount("http://", adapter)
 
     # --------------------------------------------------------------- lifecycle
     def __enter__(self) -> OrangeHRMApiClient:
@@ -91,5 +120,8 @@ class OrangeHRMApiClient:
         )
         response.raise_for_status()
         if "/auth/login" in response.url:
-            raise ApiError(f"Login failed for user {username!r}: still on the login page")
+            raise ApiError("Login failed: still on the login page")
         return response
+
+    def logout(self) -> requests.Response:
+        return self.get(Endpoints.AUTH_LOGOUT, allow_redirects=True)

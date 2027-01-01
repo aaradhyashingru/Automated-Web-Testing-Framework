@@ -12,13 +12,15 @@ if exist ".venv\Scripts\activate.bat" (
     echo Creating virtual environment...
     python -m venv .venv
     call .venv\Scripts\activate.bat
-    pip install -r requirements.txt
+    if exist "requirements.lock" (
+        pip install --require-hashes -r requirements.lock
+    ) else (
+        pip install -r requirements.txt
+    )
 )
 
-if not exist "testdata\login.xlsx" (
-    echo Generating test data...
-    python testdata\create_testdata.py
-)
+echo Generating symbolic test data...
+python testdata\create_testdata.py
 
 echo.
 echo [1/2] Running PyTest Test Suite...
