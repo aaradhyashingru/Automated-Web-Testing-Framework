@@ -11,9 +11,7 @@ from axe_selenium_python import Axe
 
 from pages.dashboard_page import DashboardPage
 from pages.login_page import LoginPage
-
-# Observed baselines on the third-party OrangeHRM demo so new regressions fail CI.
-BASELINE_CRITICAL = {"login": 0, "dashboard": 1, "pim": 1, "admin": 1}
+from utilities.baseline_manager import BaselineManager
 
 
 def run_axe_audit(driver: Any, page_name: str) -> dict[str, Any]:
@@ -43,22 +41,71 @@ def run_axe_audit(driver: Any, page_name: str) -> dict[str, Any]:
     return summary
 
 
+def get_critical_violations(summary: dict[str, Any]) -> int:
+    """Extract count of critical violations from axe summary."""
+    return len([v for v in summary["violations"] if v["impact"] == "critical"])
+
+
 @allure.feature("Accessibility (WCAG / axe-core)")
 @pytest.mark.accessibility
 class TestAccessibility:
-    def test_login_page_accessibility(self, driver) -> None:
+    @pytest.fixture(scope="class")
+    def baseline_manager(self) -> BaselineManager:
+        return BaselineManager()
+
+    def test_login_page_accessibility(self, driver, baseline_manager: BaselineManager) -> None:
         LoginPage(driver).verify_login_page()
         summary = run_axe_audit(driver, "login")
         assert summary["passes"] > 0
-        critical = [v for v in summary["violations"] if v["impact"] == "critical"]
-        assert len(critical) <= BASELINE_CRITICAL["login"], f"Critical a11y regression on login: {critical}"
 
-    def test_authenticated_pages_accessibility(self, auth_driver) -> None:
+        critical_count = get_critical_violations(summary)
+        comparison = baseline_manager.compare_accessibility({"login": critical_count})
+
+        # Attach comparison to Allure
+        allure.attach(
+            json.dumps({
+                "page": "login",
+                "critical_violations": critical_count,
+                "baseline": baseline_manager.load_baseline("accessibility").get("login", 0),
+                "passed": comparison.passed,
+                "improvements": comparison.improvements,
+                "regressions": comparison.regressions,
+            }, indent=2),
+            name="a11y_comparison_login",
+            attachment_type=allure.attachment_type.JSON,
+        )
+
+        assert comparison.passed, f"Critical a11y regression on login: {comparison.regressions}"
+
+        # Auto-update baseline if improved
+        baseline_manager.update_if_improved("accessibility", {"login": critical_count}, comparison)
+
+    def test_authenticated_pages_accessibility(self, auth_driver, baseline_manager: BaselineManager) -> None:
         dashboard = DashboardPage(auth_driver)
+        current_violations = {}
+
         for module in ("Dashboard", "PIM", "Admin"):
             key = module.lower()
             dashboard.navigate_to(module)
             summary = run_axe_audit(auth_driver, key)
             assert summary["passes"] > 0
-            critical = [v for v in summary["violations"] if v["impact"] == "critical"]
-            assert len(critical) <= BASELINE_CRITICAL[key], f"Critical a11y regression on {module}: {critical}"
+
+            current_violations[key] = get_critical_violations(summary)
+
+        comparison = baseline_manager.compare_accessibility(current_violations)
+
+        allure.attach(
+            json.dumps({
+                "current": current_violations,
+                "baseline": baseline_manager.load_baseline("accessibility"),
+                "passed": comparison.passed,
+                "improvements": comparison.improvements,
+                "regressions": comparison.regressions,
+            }, indent=2),
+            name="a11y_comparison_authenticated",
+            attachment_type=allure.attachment_type.JSON,
+        )
+
+        assert comparison.passed, f"Critical a11y regression: {comparison.regressions}"
+
+        baseline_manager.update_if_improved("accessibility", current_violations, comparison)

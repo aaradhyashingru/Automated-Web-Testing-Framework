@@ -31,6 +31,34 @@ class PimPage(BasePage):
     DELETE_ICON = (By.CSS_SELECTOR, "i.bi-trash")
     CONFIRM_DELETE_BUTTON = (By.CSS_SELECTOR, "button.oxd-button--label-danger")
 
+    # --- Additional locators for employee lifecycle ---
+    # Edit/View icons in table - more flexible locators
+    EDIT_ICON = (By.XPATH, ".//i[contains(@class, 'bi-pencil')]")
+    VIEW_ICON = (By.XPATH, ".//i[contains(@class, 'bi-eye')]")
+    
+    # Tab navigation in employee detail page - more flexible
+    JOB_TAB = (By.XPATH, "//a[contains(normalize-space(), 'Job')]")
+    SALARY_TAB = (By.XPATH, "//a[contains(normalize-space(), 'Salary')]")
+    QUALIFICATIONS_TAB = (By.XPATH, "//a[contains(normalize-space(), 'Qualifications')]")
+    MEMBERSHIPS_TAB = (By.XPATH, "//a[contains(normalize-space(), 'Memberships')]")
+    
+    # Termination
+    TERMINATE_BUTTON = (By.XPATH, "//button[contains(normalize-space(), 'Terminate Employment')]")
+    TERMINATION_DATE_INPUT = (By.XPATH, "//label[contains(normalize-space(), 'Termination Date')]/../following-sibling::div//input")
+    CONFIRM_TERMINATE_BUTTON = (By.CSS_SELECTOR, "button.oxd-button--label-danger")
+    
+    # Job details fields
+    JOB_TITLE_DROPDOWN = (By.XPATH, "//label[contains(normalize-space(), 'Job Title')]/../following-sibling::div//div[contains(@class,'oxd-select-text')]")
+    EMPLOYMENT_STATUS_DROPDOWN = (By.XPATH, "//label[contains(normalize-space(), 'Employment Status')]/../following-sibling::div//div[contains(@class,'oxd-select-text')]")
+    JOINED_DATE_INPUT = (By.XPATH, "//label[contains(normalize-space(), 'Joined Date')]/../following-sibling::div//input")
+    
+    # Salary components
+    SALARY_COMPONENT_TABLE = (By.CSS_SELECTOR, ".oxd-table-card")
+    SALARY_COMPONENT_ROWS = (By.CSS_SELECTOR, ".oxd-table-row")
+    
+    # Employee name in table row (for clicking to view)
+    EMPLOYEE_NAME_IN_ROW = (By.XPATH, ".//div[2]//a")
+
     def wait_for_loader(self) -> None:
         assert wait_invisible(self.driver, self.FORM_LOADER, self.settings.explicit_wait), (
             "Form loader never disappeared"
@@ -115,3 +143,162 @@ class PimPage(BasePage):
                 self._delete_row(row)
                 return True
         return False
+
+    # --- Employee Lifecycle Methods ---
+
+    def edit_employee(
+        self,
+        employee_id: str,
+        first_name: str | None = None,
+        last_name: str | None = None,
+        middle_name: str | None = None,
+        employee_id_new: str | None = None,
+    ) -> None:
+        """Edit an existing employee by ID. Only provided fields are updated."""
+        self.search_employee_by_id(employee_id)
+        # Click edit icon for the matching row
+        rows = self.find_all(self.TABLE_ROWS)
+        for row in self.find_all(self.TABLE_ROWS):
+            cells = [cell.text.strip() for cell in row.find_elements(*self.TABLE_CELLS)]
+            if employee_id in cells:
+                edit_icon = row.find_element(*self.EDIT_ICON)
+                self._scroll_into_view(edit_icon)
+                edit_icon.click()
+                break
+        else:
+            raise ValueError(f"Employee with ID {employee_id} not found")
+
+        self.wait_for_loader()
+
+        if first_name is not None:
+            self.enter_text(self.FIRST_NAME_INPUT, first_name)
+        if middle_name is not None:
+            self.enter_text(self.MIDDLE_NAME_INPUT, middle_name)
+        if last_name is not None:
+            self.enter_text(self.LAST_NAME_INPUT, last_name)
+        if employee_id_new is not None:
+            self.enter_text(self.EMPLOYEE_ID_INPUT, employee_id_new)
+
+        self.click_element(self.SAVE_BUTTON)
+        wait = self.settings.explicit_wait
+        assert self.is_visible(self.TOAST_MESSAGE, timeout=wait), "Save confirmation toast not visible"
+        assert self.is_visible(self.PERSONAL_DETAILS_HEADER, timeout=wait), "Personal Details page did not load"
+
+    def view_employee_details(self, employee_id: str) -> dict[str, str]:
+        """View employee details by navigating to their profile page."""
+        self.search_employee_by_id(employee_id)
+        # Click view icon or name link for the matching row
+        for row in self.find_all(self.TABLE_ROWS):
+            cells = [cell.text.strip() for cell in row.find_elements(*self.TABLE_CELLS)]
+            if employee_id in cells:
+                # Try view icon first, fallback to name link
+                try:
+                    view_icon = row.find_element(*self.VIEW_ICON)
+                    self._scroll_into_view(view_icon)
+                    view_icon.click()
+                except Exception:
+                    # Fallback: click the name link (usually in 2nd column)
+                    name_link = row.find_element(By.XPATH, ".//div[2]/div/a")
+                    self._scroll_into_view(name_link)
+                    name_link.click()
+                break
+        else:
+            raise ValueError(f"Employee with ID {employee_id} not found")
+
+        self.wait_for_loader()
+
+        # Extract details from personal details page
+        details = {}
+        try:
+            details["first_name"] = self.get_attribute(self.FIRST_NAME_INPUT, "value") or ""
+        except Exception:
+            details["first_name"] = ""
+        try:
+            details["middle_name"] = self.get_attribute(self.MIDDLE_NAME_INPUT, "value") or ""
+        except Exception:
+            details["middle_name"] = ""
+        try:
+            details["last_name"] = self.get_attribute(self.LAST_NAME_INPUT, "value") or ""
+        except Exception:
+            details["last_name"] = ""
+        try:
+            details["employee_id"] = self.get_attribute(self.EMPLOYEE_ID_INPUT, "value") or ""
+        except Exception:
+            details["employee_id"] = ""
+
+        return details
+
+    def terminate_employment(self, employee_id: str, termination_date: str | None = None) -> None:
+        """Terminate employee employment. Destructive operation."""
+        self.search_employee_by_id(employee_id)
+        # Navigate to Job tab
+        self.click_element(self.JOB_TAB)
+        self.wait_for_loader()
+
+        # Click terminate button
+        self.click_element(self.TERMINATE_BUTTON)
+        self.wait_for_loader()
+
+        # Enter termination date (default to today if not provided)
+        if termination_date is None:
+            from datetime import date
+            termination_date = date.today().isoformat()
+        self.enter_text(self.TERMINATION_DATE_INPUT, termination_date)
+
+        # Confirm termination
+        self.click_element(self.CONFIRM_TERMINATE_BUTTON)
+
+        wait = self.settings.explicit_wait
+        assert self.is_visible(self.TOAST_MESSAGE, timeout=wait), "Termination confirmation toast not visible"
+
+    def job_details(self, employee_id: str) -> dict[str, str]:
+        """Get job details: job title, employment status, joined date, etc."""
+        self.search_employee_by_id(employee_id)
+        self.click_element(self.JOB_TAB)
+        self.wait_for_loader()
+
+        details = {}
+        # Job Title (dropdown - read selected value)
+        try:
+            job_title_element = self.driver.find_element(*self.JOB_TITLE_DROPDOWN)
+            details["job_title"] = job_title_element.text.strip()
+        except Exception:
+            details["job_title"] = ""
+
+        # Employment Status (dropdown)
+        try:
+            status_element = self.driver.find_element(*self.EMPLOYMENT_STATUS_DROPDOWN)
+            details["employment_status"] = status_element.text.strip()
+        except Exception:
+            details["employment_status"] = ""
+
+        # Joined Date
+        try:
+            details["joined_date"] = self.get_attribute(self.JOINED_DATE_INPUT, "value") or ""
+        except Exception:
+            details["joined_date"] = ""
+
+        return details
+
+    def salary_components(self, employee_id: str) -> list[dict[str, str]]:
+        """Get salary components for an employee."""
+        self.search_employee_by_id(employee_id)
+        self.click_element(self.SALARY_TAB)
+        self.wait_for_loader()
+
+        components = []
+        try:
+            rows = self.driver.find_elements(*self.SALARY_COMPONENT_ROWS)
+            for row in rows:
+                cells = row.find_elements(By.CSS_SELECTOR, ".oxd-table-cell")
+                if len(cells) >= 3:
+                    components.append({
+                        "component": cells[0].text.strip(),
+                        "pay_grade": cells[1].text.strip() if len(cells) > 1 else "",
+                        "currency": cells[2].text.strip() if len(cells) > 2 else "",
+                        "amount": cells[3].text.strip() if len(cells) > 3 else "",
+                    })
+        except Exception:
+            pass  # Return empty list if table not found
+
+        return components

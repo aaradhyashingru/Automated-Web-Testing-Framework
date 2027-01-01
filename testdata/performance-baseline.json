@@ -1,0 +1,11 @@
+{
+  "frontend_navigation": {
+    "login": {
+      "ttfb_ms": 1000
+    }
+  },
+  "_meta": {
+    "updated_at": "2027-01-01T17:35:45.501363Z",
+    "version": 1
+  }
+}

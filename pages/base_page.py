@@ -97,6 +97,12 @@ class BasePage:
         self.logger.info("Got text %r from element with locator: %s", text, locator)
         return text
 
+    def get_attribute(self, locator: Locator, attribute: str) -> str | None:
+        """Get an attribute value from an element."""
+        value = self.find(locator).get_attribute(attribute)
+        self.logger.info("Got attribute %s=%r from element with locator: %s", attribute, value, locator)
+        return value
+
     def is_visible(self, locator: Locator, timeout: float = 2) -> bool:
         try:
             wait_visible(self.driver, locator, timeout)
