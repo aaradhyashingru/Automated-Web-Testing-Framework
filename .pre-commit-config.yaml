@@ -22,8 +22,13 @@ repos:
 
   - repo: local
     hooks:
-      - id: block-env-files
-        name: Block committing .env files
-        entry: bash -c 'staged=$(git diff --cached --name-only --diff-filter=ACM | grep -E "(^|/)\.env$" || true); if [ -n "$staged" ]; then echo "Refusing to commit environment files: $staged"; exit 1; fi'
+      - id: block-secret-files
+        name: Block committing .env, private keys, or generated credentials
+        entry: >-
+          python -c "import re, subprocess, sys;
+          files = subprocess.check_output(['git', 'diff', '--cached', '--name-only', '--diff-filter=ACM'], text=True).splitlines();
+          pat = re.compile(r'(^|/)(\.env($|\.(?!example$))|testdata/login\.xlsx$|testdata/config\.local\.json$|.*\.(pem|key|pfx|p12)$)');
+          bad = [f for f in files if pat.search(f)];
+          sys.exit('Refusing to commit sensitive files: ' + ', '.join(bad)) if bad else None"
         language: system
         pass_filenames: false

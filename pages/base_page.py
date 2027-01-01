@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import time
+import sys
 from collections.abc import Sequence
 
 from selenium.common.exceptions import (
@@ -14,18 +14,17 @@ from selenium.common.exceptions import (
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.remote.webelement import WebElement
-from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 from utilities.logger import Logger
 from utilities.settings import Settings, get_settings
-from utilities.waits import wait_any_visible
+from utilities.waits import wait_any_visible, wait_clickable, wait_present, wait_until, wait_visible
 
 Locator = tuple[str, str]
 
 
 class BasePage:
-    """Common behaviour for all page objects."""
+    """Common behaviour for all page objects (no implicit waits, no time.sleep)."""
 
     def __init__(self, driver: WebDriver, settings: Settings | None = None) -> None:
         self.driver = driver
@@ -35,9 +34,8 @@ class BasePage:
 
     # ------------------------------------------------------------------ finds
     def find(self, locator: Locator, timeout: float | None = None) -> WebElement:
-        wait = self.wait if timeout is None else WebDriverWait(self.driver, timeout)
-        element = wait.until(EC.visibility_of_element_located(locator), f"Element not visible: {locator}")
-        return element
+        wait_timeout = self.settings.explicit_wait if timeout is None else timeout
+        return wait_visible(self.driver, locator, wait_timeout)
 
     def find_all(self, locator: Locator) -> list[WebElement]:
         return list(self.driver.find_elements(*locator))
@@ -46,12 +44,16 @@ class BasePage:
         return bool(self.driver.find_elements(*locator))
 
     # ------------------------------------------------------------- interactions
-    def click_element(self, locator: Locator, retries: int = 2) -> None:
-        """Click an element, retrying transient interception/staleness, then JS fallback."""
+    def click_element(self, locator: Locator, retries: int = 2, allow_js_fallback: bool = False) -> None:
+        """Click an element, retrying transient interception/staleness via explicit waits.
+
+        JavaScript click bypasses hit-testing and is disabled by default so genuine
+        overlay bugs fail tests instead of producing false passes.
+        """
         last_error: Exception | None = None
         for attempt in range(1, retries + 1):
             try:
-                element = self.wait.until(EC.element_to_be_clickable(locator))
+                element = wait_clickable(self.driver, locator, self.settings.explicit_wait)
                 self._scroll_into_view(element)
                 element.click()
                 self.logger.info("Clicked %s", locator)
@@ -63,26 +65,27 @@ class BasePage:
             ) as exc:
                 last_error = exc
                 self.logger.info("Click retry %s/%s for %s (%s)", attempt, retries, locator, type(exc).__name__)
-                time.sleep(0.25 * attempt)
             except TimeoutException as exc:
                 last_error = exc
                 break
 
-        try:
-            element = self.wait.until(EC.presence_of_element_located(locator))
+        if allow_js_fallback:
+            element = wait_present(self.driver, locator, self.settings.explicit_wait)
             self._scroll_into_view(element)
             self.driver.execute_script("arguments[0].click();", element)
-            self.logger.info("Clicked %s via JavaScript fallback", locator)
-        except Exception:
-            self.logger.error("Failed to click element: %s", locator)
-            if last_error is not None:
-                raise last_error from None
-            raise
+            self.logger.info("Clicked %s via explicit JavaScript fallback", locator)
+            return
+
+        self.logger.error("Failed to click element: %s", locator)
+        if last_error is not None:
+            raise last_error
+        raise TimeoutException(f"Failed to click element: {locator}")
 
     def enter_text(self, locator: Locator, text: str, mask: bool = False, clear: bool = True) -> None:
-        element = self.wait.until(EC.visibility_of_element_located(locator), f"Input not visible: {locator}")
+        element = self.find(locator)
         if clear:
-            element.send_keys(Keys.CONTROL, "a")
+            select_all = Keys.COMMAND if sys.platform == "darwin" else Keys.CONTROL
+            element.send_keys(select_all, "a")
             element.send_keys(Keys.BACKSPACE)
         if text:
             element.send_keys(str(text))
@@ -96,9 +99,7 @@ class BasePage:
 
     def is_visible(self, locator: Locator, timeout: float = 2) -> bool:
         try:
-            WebDriverWait(self.driver, timeout).until(
-                EC.visibility_of_element_located(locator), f"Element not visible: {locator}"
-            )
+            wait_visible(self.driver, locator, timeout)
             self.logger.info("Element is visible: %s", locator)
             return True
         except TimeoutException:
@@ -113,15 +114,18 @@ class BasePage:
         )
 
     # ------------------------------------------------------------------ tables
-    def get_row_texts(self, table_locator: Locator) -> list[str]:
-        rows: list[str] = []
-        for row in self.find_all(table_locator):
+    def get_row_texts(self, table_locator: Locator, retries: int = 2) -> list[str]:
+        for attempt in range(retries):
             try:
-                rows.append(" | ".join(part.strip() for part in row.text.splitlines() if part.strip()))
+                return [
+                    " | ".join(part.strip() for part in row.text.splitlines() if part.strip())
+                    for row in self.find_all(table_locator)
+                ]
             except StaleElementReferenceException:
+                if attempt == retries - 1:
+                    raise
                 self.logger.info("Row went stale while reading table %s; retrying", table_locator)
-                time.sleep(0.1)
-        return rows
+        return []
 
     def search_and_wait_for_results(
         self,
@@ -130,20 +134,22 @@ class BasePage:
         query: str,
         table_locator: Locator,
         empty_locator: Locator,
+        loader_locator: Locator | None = None,
         timeout: float | None = None,
     ) -> None:
-        """Fill a search box, submit, and wait until the result set reflects the query."""
+        """Fill a search box, submit, and wait until results deterministically match or empty."""
         wait_timeout = self.settings.explicit_wait if timeout is None else timeout
         try:
             wait_any_visible(self.driver, [table_locator, empty_locator], timeout=min(5, wait_timeout))
         except TimeoutException:
             self.logger.info("Results container not visible before searching; continuing")
 
-        previous = self.get_row_texts(table_locator)
         self.enter_text(input_locator, query)
         self.click_element(button_locator)
 
         def results_updated(driver: WebDriver) -> bool:
+            if loader_locator and driver.find_elements(*loader_locator):
+                return False
             if driver.find_elements(*empty_locator):
                 return True
             rows = driver.find_elements(*table_locator)
@@ -153,16 +159,17 @@ class BasePage:
                 current = [" | ".join(part.strip() for part in row.text.splitlines() if part.strip()) for row in rows]
             except StaleElementReferenceException:
                 return False
-            if any(query.lower() in row.lower() for row in current):
-                return True
-            return current != previous
+            return any(query.lower() in row.lower() for row in current)
 
         try:
-            WebDriverWait(self.driver, wait_timeout).until(
-                results_updated, f"Search results for {query!r} did not update"
+            wait_until(
+                self.driver,
+                results_updated,
+                timeout=wait_timeout,
+                message=f"Search results for {query!r} did not update",
             )
         except TimeoutException:
-            self.logger.warning("Search results did not change for query %r; assertions will decide", query)
+            self.logger.warning("Search results did not match query %r within %.1fs", query, wait_timeout)
 
     # ------------------------------------------------------------------ helpers
     def _scroll_into_view(self, element: WebElement) -> None:

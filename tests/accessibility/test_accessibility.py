@@ -1,4 +1,4 @@
-"""WCAG accessibility audits using axe-core."""
+"""WCAG accessibility audits using axe-core with node-level diagnostics."""
 
 from __future__ import annotations
 
@@ -12,6 +12,9 @@ from axe_selenium_python import Axe
 from pages.dashboard_page import DashboardPage
 from pages.login_page import LoginPage
 
+# Observed baselines on the third-party OrangeHRM demo so new regressions fail CI.
+BASELINE_CRITICAL = {"login": 0, "dashboard": 1, "pim": 1, "admin": 1}
+
 
 def run_axe_audit(driver: Any, page_name: str) -> dict[str, Any]:
     axe = Axe(driver)
@@ -23,7 +26,12 @@ def run_axe_audit(driver: Any, page_name: str) -> dict[str, Any]:
         "passes": len(results.get("passes", [])),
         "violations_count": len(violations),
         "violations": [
-            {"id": violation["id"], "impact": violation.get("impact"), "nodes": len(violation.get("nodes", []))}
+            {
+                "id": violation["id"],
+                "impact": violation.get("impact"),
+                "nodes": len(violation.get("nodes", [])),
+                "targets": [node.get("target") for node in violation.get("nodes", [])[:5]],
+            }
             for violation in violations
         ],
     }
@@ -38,18 +46,19 @@ def run_axe_audit(driver: Any, page_name: str) -> dict[str, Any]:
 @allure.feature("Accessibility (WCAG / axe-core)")
 @pytest.mark.accessibility
 class TestAccessibility:
-    def test_login_page_accessibility(self, setup) -> None:
-        LoginPage(setup).verify_login_page()
-        summary = run_axe_audit(setup, "login")
+    def test_login_page_accessibility(self, driver) -> None:
+        LoginPage(driver).verify_login_page()
+        summary = run_axe_audit(driver, "login")
         assert summary["passes"] > 0
-        critical = [violation for violation in summary["violations"] if violation["impact"] == "critical"]
-        assert len(critical) == 0, f"Unexpected critical a11y violations on login: {critical}"
+        critical = [v for v in summary["violations"] if v["impact"] == "critical"]
+        assert len(critical) <= BASELINE_CRITICAL["login"], f"Critical a11y regression on login: {critical}"
 
     def test_authenticated_pages_accessibility(self, auth_driver) -> None:
         dashboard = DashboardPage(auth_driver)
         for module in ("Dashboard", "PIM", "Admin"):
+            key = module.lower()
             dashboard.navigate_to(module)
-            summary = run_axe_audit(auth_driver, module.lower())
+            summary = run_axe_audit(auth_driver, key)
             assert summary["passes"] > 0
-            critical = [violation for violation in summary["violations"] if violation["impact"] == "critical"]
-            assert len(critical) <= 1, f"Critical a11y regression on {module}: {critical}"
+            critical = [v for v in summary["violations"] if v["impact"] == "critical"]
+            assert len(critical) <= BASELINE_CRITICAL[key], f"Critical a11y regression on {module}: {critical}"

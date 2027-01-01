@@ -1,4 +1,4 @@
-"""Explicit-wait helpers.
+"""Explicit-wait helpers and locator utilities.
 
 The framework never uses implicit waits. Every synchronisation point is an
 explicit, intent-revealing condition with a bounded timeout.
@@ -7,7 +7,7 @@ explicit, intent-revealing condition with a bounded timeout.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any, TypeVar, cast
+from typing import Any, cast
 
 from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
 from selenium.webdriver.remote.webdriver import WebDriver
@@ -16,10 +16,20 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 Locator = tuple[str, str]
-T = TypeVar("T")
 
 DEFAULT_TIMEOUT = 15
 DEFAULT_POLL = 0.15
+
+
+def xpath_literal(value: str) -> str:
+    """Safely quote an arbitrary string for use inside an XPath expression."""
+    if "'" not in value:
+        return f"'{value}'"
+    if '"' not in value:
+        return f'"{value}"'
+    parts = value.split("'")
+    segments = [f"'{part}'" for part in parts]
+    return "concat(" + ', "\'", '.join(segments) + ")"
 
 
 def wait_until(

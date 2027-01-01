@@ -1,14 +1,16 @@
-"""Pytest wiring: settings, driver lifecycle, artifacts and safety gates."""
+"""Pytest wiring: settings, driver lifecycle, redacted artifacts and safety gates."""
 
 from __future__ import annotations
 
 import json
 import os
 import platform
+import re
 import sys
 from collections.abc import Generator, Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import allure
 import pytest
@@ -17,16 +19,36 @@ from pages.dashboard_page import DashboardPage
 from pages.login_page import LoginPage
 from utilities.api_client import OrangeHRMApiClient
 from utilities.driver_factory import DriverFactory
-from utilities.logger import Logger, configure_logging
+from utilities.logger import Logger, configure_logging, prune_old_artifacts, redact_secrets
 from utilities.screenshot import ScreenshotUtil
 from utilities.settings import (
     SUPPORTED_BROWSERS,
     ConfigurationError,
     Settings,
     configure_settings,
+    get_settings,
 )
 
 LOGGER = Logger.get_logger("conftest")
+
+_HIDDEN_INPUT_RE = re.compile(r'(?is)(<input\b[^>]*type=["\']hidden["\'][^>]*value=["\'])[^"\']*(["\'])')
+_TOKEN_ATTR_RE = re.compile(r'(?i)(:token=["\'])[^"\']*(["\'])')
+
+
+def redact_html(html: str) -> str:
+    """Strip hidden input values, CSRF tokens, and registered secrets from HTML."""
+    scrubbed = _HIDDEN_INPUT_RE.sub(r"\1REDACTED\2", html)
+    scrubbed = _TOKEN_ATTR_RE.sub(r"\1REDACTED\2", scrubbed)
+    return redact_secrets(scrubbed)
+
+
+def sanitize_url(url: str) -> str:
+    """Redact query-string values from URLs before attaching to test reports."""
+    parts = urlsplit(url)
+    if not parts.query:
+        return redact_secrets(url)
+    redacted_query = urlencode([(key, "REDACTED") for key, _ in parse_qsl(parts.query, keep_blank_values=True)])
+    return redact_secrets(urlunsplit((parts.scheme, parts.netloc, parts.path, redacted_query, parts.fragment)))
 
 
 # --------------------------------------------------------------------- options
@@ -66,12 +88,13 @@ def destructive_enabled(config: pytest.Config) -> bool:
 def pytest_configure(config: pytest.Config) -> None:
     configure_logging(os.environ.get("LOG_LEVEL", "INFO"))
     try:
-        settings = Settings.load(overrides=cli_overrides(config))
+        active = Settings.load(overrides=cli_overrides(config))
     except ConfigurationError as exc:
         LOGGER.warning("Settings unavailable (%s). Driver-backed tests will fail until configured.", exc)
         return
-    configure_settings(settings)
-    write_allure_environment(config, settings)
+    configure_settings(active)
+    prune_old_artifacts(active.screenshots_dir, "*.png", active.artifact_retention_days)
+    write_allure_environment(config, active)
 
 
 def _allure_dir(config: pytest.Config, settings: Settings) -> Path:
@@ -82,14 +105,14 @@ def _allure_dir(config: pytest.Config, settings: Settings) -> Path:
 def write_allure_environment(config: pytest.Config, settings: Settings) -> None:
     results_dir = _allure_dir(config, settings)
     results_dir.mkdir(parents=True, exist_ok=True)
+    # Keep environment metadata free of local filesystem paths and full host build strings.
     entries = {
         "Browser": settings.browser,
         "Headless": str(settings.headless).lower(),
-        "Base.URL": settings.base_url,
-        "Grid": settings.grid_url or "local",
-        "Python": platform.python_version(),
-        "Platform": platform.platform(),
-        "Runner": sys.executable,
+        "Base.URL": sanitize_url(settings.base_url),
+        "Grid": sanitize_url(settings.grid_url) if settings.grid_url else "local",
+        "Python": f"{sys.version_info.major}.{sys.version_info.minor}",
+        "OS": platform.system(),
     }
     environment_file = results_dir / "environment.properties"
     environment_file.write_text(
@@ -125,12 +148,6 @@ def driver(settings: Settings) -> Iterator[Any]:
 
 
 @pytest.fixture
-def setup(driver: Any) -> Any:
-    """Legacy alias kept for pre-existing tests and external scripts."""
-    return driver
-
-
-@pytest.fixture
 def auth_driver(driver: Any, settings: Settings) -> Any:
     LoginPage(driver).login(settings.default_user, settings.default_password)
     DashboardPage(driver).verify_login_success()
@@ -139,7 +156,11 @@ def auth_driver(driver: Any, settings: Settings) -> Any:
 
 @pytest.fixture
 def api_client(settings: Settings) -> Iterator[OrangeHRMApiClient]:
-    with OrangeHRMApiClient(settings.base_url, timeout=settings.api_timeout) as client:
+    with OrangeHRMApiClient(
+        settings.base_url,
+        timeout=settings.api_timeout,
+        allow_insecure_http=settings.allow_insecure_http,
+    ) as client:
         yield client
 
 
@@ -170,7 +191,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
 
     LOGGER.error("Test failed (%s): %s", report.when, item.name)
     funcargs: dict[str, Any] = getattr(item, "funcargs", {})
-    browser = funcargs.get("driver") or funcargs.get("setup")
+    browser = funcargs.get("driver")
     if browser is None:
         return
 
@@ -184,14 +205,16 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
         )
     try:
         allure.attach(
-            browser.page_source,
-            name=f"PageSource_{item.name}",
-            attachment_type=allure.attachment_type.HTML,
-        )
-        allure.attach(
-            browser.current_url,
+            sanitize_url(browser.current_url),
             name=f"CurrentUrl_{item.name}",
             attachment_type=allure.attachment_type.TEXT,
         )
+        active = get_settings()
+        if active.attach_page_source:
+            allure.attach(
+                redact_html(browser.page_source),
+                name=f"PageSource_{item.name}",
+                attachment_type=allure.attachment_type.HTML,
+            )
     except Exception as exc:  # pragma: no cover - driver may be dead
         LOGGER.warning("Could not capture page artifacts for %s: %s", item.name, exc)

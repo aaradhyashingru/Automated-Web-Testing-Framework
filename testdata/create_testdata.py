@@ -1,50 +1,42 @@
-import os
+"""Generate symbolic, secret-free login test data workbook."""
+
+from __future__ import annotations
+
+from pathlib import Path
 
 import openpyxl
-from dotenv import load_dotenv
+
+DEFAULT_WORKBOOK_PATH = Path(__file__).resolve().parent / "login.xlsx"
 
 
-def create_login_testdata():
-    """
-    Creates an Excel file with OrangeHRM login test data using environment credentials.
-    """
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    load_dotenv(os.path.join(project_root, ".env"))
-
-    username = os.environ.get("TEST_USERNAME", "")
-    password = os.environ.get("TEST_PASSWORD", "")
-    invalid_user = os.environ.get("INVALID_USERNAME", "invalid_user")
-    invalid_pass = os.environ.get("INVALID_PASSWORD", "invalid_pass")
-
-    if not username or not password:
-        raise ValueError("Missing TEST_USERNAME or TEST_PASSWORD. Copy .env.example to .env and set your credentials.")
-
-    filepath = os.path.join(os.path.dirname(__file__), "login.xlsx")
+def create_login_testdata(filepath: Path | str | None = None) -> Path:
+    """Create ``login.xlsx`` using symbolic credential keys (no plaintext passwords on disk)."""
+    target = Path(filepath) if filepath is not None else DEFAULT_WORKBOOK_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
 
     workbook = openpyxl.Workbook()
     try:
         sheet = workbook.active
+        assert sheet is not None
         sheet.title = "LoginData"
 
-        headers = ["Username", "Password", "Expected Result"]
-        sheet.append(headers)
-
-        data = [
-            [username, password, "Pass"],
-            [invalid_user, invalid_pass, "Fail"],
-            [username, invalid_pass, "Fail"],
-            ["", password, "Fail"],
-            [username, "", "Fail"],
+        sheet.append(["Case", "Username Key", "Password Key", "Expected Result", "Expected Message"])
+        rows = [
+            ["valid", "valid_user", "valid_pass", "Pass", ""],
+            ["invalid_both", "invalid_user", "invalid_pass", "Fail", "Invalid credentials"],
+            ["wrong_password", "valid_user", "invalid_pass", "Fail", "Invalid credentials"],
+            ["empty_username", "empty", "valid_pass", "Fail", "Required"],
+            ["empty_password", "valid_user", "empty", "Fail", "Required"],
         ]
-
-        for row in data:
+        for row in rows:
             sheet.append(row)
 
-        workbook.save(filepath)
-        print(f"Test data generated at: {filepath}")
+        workbook.save(target)
+        return target
     finally:
         workbook.close()
 
 
 if __name__ == "__main__":
-    create_login_testdata()
+    output = create_login_testdata()
+    print(f"Symbolic test data generated at: {output}")

@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 class Endpoints:
     AUTH_LOGIN = "/web/index.php/auth/login"
     AUTH_VALIDATE = "/web/index.php/auth/validate"
+    AUTH_LOGOUT = "/web/index.php/auth/logout"
     PIM_EMPLOYEE_LIST = "/web/index.php/pim/viewEmployeeList"
     API_PIM_EMPLOYEES = "/web/index.php/api/v2/pim/employees"
     API_ADMIN_USERS = "/web/index.php/api/v2/admin/users"
