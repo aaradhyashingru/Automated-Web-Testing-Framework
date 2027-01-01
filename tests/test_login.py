@@ -18,7 +18,13 @@ REQUIRED_COLUMNS = {"Case", "Username Key", "Password Key", "Expected Result", "
 
 
 def resolve_credential_key(key: str, settings: Settings) -> str:
-    """Resolve a symbolic test-data key to a runtime credential value in memory."""
+    """Resolve a symbolic test-data key to a runtime credential value in memory.
+
+    Credential keys map to Settings fields which are populated from:
+    - valid_user / valid_pass → TEST_USERNAME / TEST_PASSWORD (required)
+    - invalid_user / invalid_pass → INVALID_USERNAME / INVALID_PASSWORD (optional, defaults in config.json)
+    - empty → empty string
+    """
     mapping = {
         "valid_user": settings.default_user,
         "valid_pass": settings.default_password,

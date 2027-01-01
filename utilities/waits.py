@@ -157,8 +157,11 @@ def wait_stable(
     locator: Locator,
     timeout: float = DEFAULT_TIMEOUT,
     interval: float = 0.25,
+    min_stable_reads: int = 2,
 ) -> list[str]:
-    """Wait until the text of all matching elements stops changing."""
+    """Wait until the text of all matching elements stops changing for ``min_stable_reads`` consecutive polls."""
+    if min_stable_reads < 2:
+        raise ValueError("min_stable_reads must be >= 2")
     deadline_checks: list[list[str]] = []
 
     def _stable(d: WebDriver) -> bool:
@@ -167,9 +170,9 @@ def wait_stable(
         except StaleElementReferenceException:
             return False
         deadline_checks.append(current)
-        if len(deadline_checks) < 2:
+        if len(deadline_checks) < min_stable_reads:
             return False
-        return deadline_checks[-1] == deadline_checks[-2]
+        return all(check == deadline_checks[-1] for check in deadline_checks[-min_stable_reads:])
 
     wait_until(driver, _stable, timeout, poll=interval, message=f"Content never stabilised: {locator}")
     return deadline_checks[-1]

@@ -104,7 +104,14 @@ class DriverFactory:
             return cls._build(browser, settings)
         except (SessionNotCreatedException, WebDriverException) as exc:
             logger.warning("Selenium Manager failed for %s (%s); falling back to webdriver-manager", browser, exc)
-            return cls._build_legacy(browser, settings)
+            try:
+                return cls._build_legacy(browser, settings)
+            except (SessionNotCreatedException, WebDriverException) as legacy_exc:
+                logger.error("webdriver-manager fallback also failed for %s: %s", browser, legacy_exc)
+                raise RuntimeError(
+                    f"Both Selenium Manager and webdriver-manager failed for {browser}. "
+                    f"Selenium Manager error: {exc}. Fallback error: {legacy_exc}"
+                ) from legacy_exc
 
     @classmethod
     def _build_legacy(cls, browser: str, settings: Settings) -> WebDriver:

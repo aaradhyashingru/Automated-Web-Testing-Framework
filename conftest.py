@@ -14,6 +14,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import allure
 import pytest
+from selenium.common.exceptions import WebDriverException
 
 from pages.dashboard_page import DashboardPage
 from pages.login_page import LoginPage
@@ -195,26 +196,35 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
     if browser is None:
         return
 
-    screenshot_path = ScreenshotUtil.capture_screenshot(browser, item.name)
-    if screenshot_path:
-        LOGGER.info("Screenshot saved to %s", screenshot_path)
-        allure.attach.file(
-            source=screenshot_path,
-            name=f"Screenshot_{item.name}",
-            attachment_type=allure.attachment_type.PNG,
-        )
+    # Check if driver is still alive before capturing artifacts
+    driver_alive = True
     try:
-        allure.attach(
-            sanitize_url(browser.current_url),
-            name=f"CurrentUrl_{item.name}",
-            attachment_type=allure.attachment_type.TEXT,
-        )
-        active = get_settings()
-        if active.attach_page_source:
-            allure.attach(
-                redact_html(browser.page_source),
-                name=f"PageSource_{item.name}",
-                attachment_type=allure.attachment_type.HTML,
+        _ = browser.current_url  # Accessing any property triggers WebDriverException if session dead
+    except WebDriverException:
+        driver_alive = False
+        LOGGER.warning("Driver session already terminated; skipping screenshot/page artifacts for %s", item.name)
+
+    if driver_alive:
+        screenshot_path = ScreenshotUtil.capture_screenshot(browser, item.name)
+        if screenshot_path:
+            LOGGER.info("Screenshot saved to %s", screenshot_path)
+            allure.attach.file(
+                source=screenshot_path,
+                name=f"Screenshot_{item.name}",
+                attachment_type=allure.attachment_type.PNG,
             )
-    except Exception as exc:  # pragma: no cover - driver may be dead
-        LOGGER.warning("Could not capture page artifacts for %s: %s", item.name, exc)
+        try:
+            allure.attach(
+                sanitize_url(browser.current_url),
+                name=f"CurrentUrl_{item.name}",
+                attachment_type=allure.attachment_type.TEXT,
+            )
+            active = get_settings()
+            if active.attach_page_source:
+                allure.attach(
+                    redact_html(browser.page_source),
+                    name=f"PageSource_{item.name}",
+                    attachment_type=allure.attachment_type.HTML,
+                )
+        except Exception as exc:  # pragma: no cover - driver may be dead
+            LOGGER.warning("Could not capture page artifacts for %s: %s", item.name, exc)

@@ -155,6 +155,25 @@ class TestWaits:
         result = waits.wait_until(MagicMock(), lambda _driver: "ready", timeout=1)
         assert result == "ready"
 
+    def test_wait_stable_min_stable_reads(self) -> None:
+        """Test wait_stable with configurable min_stable_reads."""
+        el = MagicMock()
+        el.text = "stable"
+        driver = MagicMock()
+        driver.find_elements.return_value = [el]
+
+        # Should work with default min_stable_reads=2
+        result = waits.wait_stable(driver, ("id", "x"), timeout=1, interval=0.01)
+        assert result == ["stable"]
+
+        # Should work with min_stable_reads=3
+        result = waits.wait_stable(driver, ("id", "x"), timeout=1, interval=0.01, min_stable_reads=3)
+        assert result == ["stable"]
+
+        # min_stable_reads < 2 should raise
+        with pytest.raises(ValueError, match="min_stable_reads must be >= 2"):
+            waits.wait_stable(driver, ("id", "x"), timeout=1, min_stable_reads=1)
+
 
 def test_logger_masks_nothing_but_is_namespaced(caplog: pytest.LogCaptureFixture) -> None:
     from utilities.logger import Logger
