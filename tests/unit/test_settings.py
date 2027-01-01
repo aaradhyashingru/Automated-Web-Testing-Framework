@@ -73,7 +73,7 @@ def test_local_file_and_env_override_defaults(
     assert settings.browser == "edge"
     assert settings.headless is True
     assert settings.explicit_wait == 25
-    assert settings.artifact_retention_days == 7
+    assert settings.artifact_policy.retention_days == 7
     assert settings.default_user == "unit_user"
     assert settings.default_password == "unit_pass"
     assert settings.implicit_wait == 0

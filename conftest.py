@@ -20,7 +20,8 @@ from pages.dashboard_page import DashboardPage
 from pages.login_page import LoginPage
 from utilities.api_client import OrangeHRMApiClient
 from utilities.driver_factory import DriverFactory
-from utilities.logger import Logger, configure_logging, prune_old_artifacts, redact_secrets
+from utilities.health_check import check_target_health
+from utilities.logger import Logger, configure_logging, redact_secrets
 from utilities.screenshot import ScreenshotUtil
 from utilities.settings import (
     SUPPORTED_BROWSERS,
@@ -94,7 +95,8 @@ def pytest_configure(config: pytest.Config) -> None:
         LOGGER.warning("Settings unavailable (%s). Driver-backed tests will fail until configured.", exc)
         return
     configure_settings(active)
-    prune_old_artifacts(active.screenshots_dir, "*.png", active.artifact_retention_days)
+    # Prune old screenshots using unified artifact policy
+    ScreenshotUtil.prune_old_screenshots(active.artifact_policy)
     write_allure_environment(config, active)
 
 
@@ -205,7 +207,8 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
         LOGGER.warning("Driver session already terminated; skipping screenshot/page artifacts for %s", item.name)
 
     if driver_alive:
-        screenshot_path = ScreenshotUtil.capture_screenshot(browser, item.name)
+        active = get_settings()
+        screenshot_path = ScreenshotUtil.capture_screenshot(browser, item.name, active.artifact_policy)
         if screenshot_path:
             LOGGER.info("Screenshot saved to %s", screenshot_path)
             allure.attach.file(
@@ -228,3 +231,24 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
                 )
         except Exception as exc:  # pragma: no cover - driver may be dead
             LOGGER.warning("Could not capture page artifacts for %s: %s", item.name, exc)
+
+
+# ------------------------------------------------------------------- session hooks
+def pytest_sessionstart(session: object) -> None:
+    """Run pre-flight health check before test collection."""
+    from utilities.settings import ConfigurationError, get_settings
+
+    try:
+        active = get_settings()
+    except ConfigurationError:
+        LOGGER.warning("Settings not available; skipping health check")
+        return
+
+    try:
+        check_target_health(active)
+    except Exception as exc:
+        # In CI, fail fast. Locally, warn but continue.
+        import os
+        if os.environ.get("CI"):
+            raise
+        LOGGER.warning("Health check failed (continuing locally): %s", exc)

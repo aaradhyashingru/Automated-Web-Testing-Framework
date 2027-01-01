@@ -11,6 +11,10 @@ import time
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from utilities.settings import ArtifactPolicy
 
 LOGGER_NAMESPACE = "qa"
 _DEFAULT_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
@@ -88,11 +92,24 @@ def _resolve_log_dir() -> Path:
     return log_dir
 
 
-def configure_logging(level: str | int = "INFO", log_dir: Path | None = None, retention_days: int = 14) -> None:
-    """Configure the framework logger once per process (and per xdist worker)."""
+def configure_logging(
+    level: str | int = "INFO",
+    log_dir: Path | None = None,
+    artifact_policy: ArtifactPolicy | None = None,
+) -> None:
+    """Configure the framework logger once per process (and per xdist worker).
+
+    If ``artifact_policy`` is not provided, loads from global settings.
+    """
+    # Lazy import to avoid circular dependency
+    from utilities.settings import get_settings as _get_settings
+
     global _configured
     if _configured:
         return
+
+    if artifact_policy is None:
+        artifact_policy = _get_settings().artifact_policy
 
     resolved_level = getattr(logging, str(level).upper(), logging.INFO)
     if isinstance(level, int):
@@ -100,7 +117,7 @@ def configure_logging(level: str | int = "INFO", log_dir: Path | None = None, re
 
     directory = Path(log_dir) if log_dir is not None else _resolve_log_dir()
     directory.mkdir(parents=True, exist_ok=True)
-    prune_old_artifacts(directory, "automation_*.log", retention_days)
+    prune_old_artifacts(directory, artifact_policy.log_pattern, artifact_policy.retention_days)
 
     worker = os.environ.get("PYTEST_XDIST_WORKER")
     suffix = f"_{worker}" if worker else ""

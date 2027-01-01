@@ -11,6 +11,7 @@ import pytest
 
 from pages.dashboard_page import DashboardPage
 from pages.pim_page import PimPage
+from utilities.cleanup import verify_cleanup
 from utilities.data_factory import build_employee
 
 
@@ -26,23 +27,17 @@ class TestPIM:
         pim_page = PimPage(auth_driver)
         dashboard_page.navigate_to("PIM")
 
-        try:
+        with verify_cleanup(
+            lambda: pim_page.delete_employee_by_id(employee.employee_id),
+            identifier=employee.employee_id,
+            description=f"Delete employee {employee.first_name} {employee.last_name} (ID: {employee.employee_id})",
+        ):
             pim_page.add_employee(employee.first_name, employee.last_name, employee_id=employee.employee_id)
             pim_page.search_employee_by_id(employee.employee_id)
             rows = pim_page.get_employee_rows()
             assert any(employee.employee_id in row for row in rows), (
                 f"Created employee '{employee.employee_id}' not found in {rows}"
             )
-        finally:
-            # Always clean up by exact unique employee_id to avoid touching other records.
-            try:
-                pim_page.delete_employee_by_id(employee.employee_id)
-            except Exception as exc:  # cleanup must not mask the primary failure
-                allure.attach(
-                    f"Cleanup issue for employee_id={employee.employee_id}: {exc}",
-                    name="cleanup_warning",
-                    attachment_type=allure.attachment_type.TEXT,
-                )
 
     @pytest.mark.regression
     @allure.story("Search Nonexistent Employee")

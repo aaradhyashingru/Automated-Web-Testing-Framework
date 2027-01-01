@@ -26,6 +26,25 @@ SUPPORTED_BROWSERS = ("chrome", "edge", "firefox")
 DEFAULT_BASE_URL = "https://opensource-demo.orangehrmlive.com/"
 
 
+@dataclass(frozen=True)
+class ArtifactPolicy:
+    """Unified retention and cleanup policy for all framework artifacts.
+
+    Replaces separate `artifact_retention_days` in Settings and `retention_days` in logger.
+    """
+    retention_days: int = 14
+    max_size_mb: int = 100
+    screenshot_pattern: str = "*.png"
+    log_pattern: str = "automation_*.log"
+    allure_pattern: str = "*"
+
+    def __post_init__(self) -> None:
+        if self.retention_days <= 0:
+            raise ConfigurationError("artifact_policy.retention_days must be greater than zero")
+        if self.max_size_mb <= 0:
+            raise ConfigurationError("artifact_policy.max_size_mb must be greater than zero")
+
+
 class ConfigurationError(ValueError):
     """Raised when configuration is missing or invalid."""
 
@@ -81,7 +100,7 @@ class Settings:
     allow_insecure_http: bool = False
     attach_page_source: bool = True
     container_no_sandbox: bool = False
-    artifact_retention_days: int = 14
+    artifact_policy: ArtifactPolicy = field(default_factory=ArtifactPolicy)
     artifacts_dir: Path = field(default_factory=lambda: PROJECT_ROOT / "reports")
     screenshots_dir: Path = field(default_factory=lambda: PROJECT_ROOT / "screenshots")
     logs_dir: Path = field(default_factory=lambda: PROJECT_ROOT / "logs")
@@ -90,9 +109,10 @@ class Settings:
         if self.browser not in SUPPORTED_BROWSERS:
             raise ConfigurationError(f"Browser '{self.browser}' is not supported. Use {', '.join(SUPPORTED_BROWSERS)}.")
         self._validate_url(self.base_url, "base_url")
-        for name in ("explicit_wait", "page_load_timeout", "api_timeout", "artifact_retention_days"):
+        for name in ("explicit_wait", "page_load_timeout", "api_timeout"):
             if getattr(self, name) <= 0:
                 raise ConfigurationError(f"{name} must be greater than zero")
+        # artifact_policy validates itself in its own __post_init__
         if self.implicit_wait != 0:
             raise ConfigurationError(
                 "implicit_wait must be 0: the framework uses explicit waits only to avoid "
@@ -160,10 +180,23 @@ class Settings:
             ("explicit_wait", "EXPLICIT_WAIT"),
             ("page_load_timeout", "PAGE_LOAD_TIMEOUT"),
             ("api_timeout", "API_TIMEOUT"),
-            ("artifact_retention_days", "ARTIFACT_RETENTION_DAYS"),
         ):
             if env(name) is not None:
                 config[key] = _as_positive_int(env(name), name)
+
+        # Handle artifact_policy nested config
+        artifact_policy_config: dict[str, Any] = config.get("artifact_policy", {})
+        # Env var overrides for artifact policy
+        if env("ARTIFACT_RETENTION_DAYS") is not None:
+            artifact_policy_config["retention_days"] = _as_positive_int(
+                env("ARTIFACT_RETENTION_DAYS"), "artifact_policy.retention_days"
+            )
+        if env("ARTIFACT_MAX_SIZE_MB") is not None:
+            artifact_policy_config["max_size_mb"] = _as_positive_int(
+                env("ARTIFACT_MAX_SIZE_MB"), "artifact_policy.max_size_mb"
+            )
+        if artifact_policy_config:
+            config["artifact_policy"] = ArtifactPolicy(**artifact_policy_config)
 
         if "CI" in os.environ:
             if "headless" not in (overrides or {}) and env("HEADLESS") is None:
@@ -198,7 +231,7 @@ class Settings:
                 "allow_insecure_http",
                 "attach_page_source",
                 "container_no_sandbox",
-                "artifact_retention_days",
+                "artifact_policy",
             )
             if key in config
         }
@@ -209,9 +242,9 @@ class Settings:
         fields["explicit_wait"] = _as_positive_int(config.get("explicit_wait", 15), "explicit_wait")
         fields["page_load_timeout"] = _as_positive_int(config.get("page_load_timeout", 45), "page_load_timeout")
         fields["api_timeout"] = _as_positive_int(config.get("api_timeout", 20), "api_timeout")
-        fields["artifact_retention_days"] = _as_positive_int(
-            config.get("artifact_retention_days", 14), "artifact_retention_days"
-        )
+        # artifact_policy is either in config (from JSON/env) or will use default_factory
+        if "artifact_policy" not in fields:
+            fields["artifact_policy"] = ArtifactPolicy()
         if fields.get("grid_url") == "":
             fields["grid_url"] = None
         for flag in ("run_destructive", "allow_insecure_http", "container_no_sandbox"):

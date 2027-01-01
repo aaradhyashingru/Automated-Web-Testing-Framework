@@ -5,5 +5,12 @@
     "implicit_wait": 0,
     "explicit_wait": 15,
     "page_load_timeout": 45,
-    "api_timeout": 20
+    "api_timeout": 20,
+    "artifact_policy": {
+        "retention_days": 14,
+        "max_size_mb": 100,
+        "screenshot_pattern": "*.png",
+        "log_pattern": "automation_*.log",
+        "allure_pattern": "*"
+    }
 }
