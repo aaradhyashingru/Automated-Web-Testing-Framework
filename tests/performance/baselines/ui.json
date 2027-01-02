@@ -1,0 +1,16 @@
+{
+  "version": "1.0",
+  "updated": "2027-01-02T00:00:00Z",
+  "navigation": {
+    "login_to_dashboard_ms": 3000,
+    "dashboard_to_pim_ms": 1500,
+    "pim_to_leave_ms": 1800,
+    "leave_to_time_ms": 1600
+  },
+  "interactions": {
+    "search_employee_ms": 800,
+    "add_employee_ms": 2500,
+    "edit_employee_ms": 2000,
+    "delete_employee_ms": 1500
+  }
+}

@@ -1,0 +1,65 @@
+name: Automated Maintenance
+
+on:
+  schedule:
+    - cron: '0 4 * * *'   # Daily 04:00 UTC - cleanup artifacts
+    - cron: '0 5 * * 0'   # Weekly 05:00 UTC Sunday - rotate credentials, update browser
+    - cron: '0 6 1 * *'   # Monthly 06:00 UTC 1st - baselines, health check
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 'Maintenance task to run'
+        required: true
+        type: choice
+        options:
+          - cleanup-artifacts
+          - rotate-credentials
+          - update-browser
+          - update-baselines
+          - prune-reports
+          - health-check
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  maintenance:
+    name: Run Maintenance Task
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.lock
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --require-hashes -r requirements.lock
+
+      - name: Run maintenance task
+        env:
+          TASK: ${{ github.event.inputs.task || 'cleanup-artifacts' }}
+        run: |
+          python scripts/maintenance.py ${{ env.TASK }}
+
+      - name: Upload maintenance logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maintenance-logs
+          path: logs/maintenance-*.log
+          if-no-files-found: warn
+          retention-days: 30

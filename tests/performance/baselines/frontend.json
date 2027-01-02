@@ -1,0 +1,34 @@
+{
+  "version": "1.0",
+  "updated": "2027-01-02T00:00:00Z",
+  "login": {
+    "ttfb_ms": 1200,
+    "dom_content_loaded_ms": 2500,
+    "load_ms": 3000
+  },
+  "dashboard": {
+    "ttfb_ms": 800,
+    "dom_content_loaded_ms": 1800,
+    "load_ms": 2200
+  },
+  "pim": {
+    "ttfb_ms": 1000,
+    "dom_content_loaded_ms": 2000,
+    "load_ms": 2500
+  },
+  "admin": {
+    "ttfb_ms": 900,
+    "dom_content_loaded_ms": 1900,
+    "load_ms": 2400
+  },
+  "leave": {
+    "ttfb_ms": 1100,
+    "dom_content_loaded_ms": 2200,
+    "load_ms": 2700
+  },
+  "time": {
+    "ttfb_ms": 1000,
+    "dom_content_loaded_ms": 2000,
+    "load_ms": 2500
+  }
+}

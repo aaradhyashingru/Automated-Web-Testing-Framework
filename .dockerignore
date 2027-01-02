@@ -1,0 +1,61 @@
+# Git
+.git
+.gitignore
+
+# Virtual environments
+.venv
+venv
+env
+*.venv
+
+# Python cache
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# Test artifacts
+reports/
+screenshots/
+logs/
+htmlcov/
+.coverage
+.coverage.*
+
+# IDE/Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# GSD
+.gsd/
+
+# Test data generated
+testdata/login.xlsx
+
+# Local config
+.env
+.env.local
+.env.*.local
+
+# Docker
+Dockerfile*
+docker-compose*.yml
+*.dockerfile
+
+# Documentation build
+docs/_build/
+
+# Temporary files
+*.tmp
+*.temp
+*.log

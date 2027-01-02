@@ -1,0 +1,131 @@
+name: Flaky Test Management
+
+on:
+  workflow_run:
+    workflows: ["Test Framework CI", "Nightly Regression"]
+    types:
+      - completed
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  flaky-management:
+    name: Detect & Manage Flaky Tests
+    runs-on: ubuntu-latest
+    if: github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.lock
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --require-hashes -r requirements.lock
+
+      - name: Run flaky analysis
+        run: |
+          python -m utilities.flaky_detector --days 30 --output reports/flaky-report.json
+
+      - name: Check for new flaky tests
+        id: flaky-check
+        run: |
+          python -c "
+          import json
+          with open('reports/flaky-report.json') as f:
+              data = json.load(f)
+          flaky = data.get('flaky_tests', [])
+          quarantined = data.get('quarantined', [])
+          new_flaky = [t for t in flaky if t['name'] not in quarantined]
+          if new_flaky:
+              print(f'new_flaky=true')
+              print(f'flaky_tests={json.dumps(new_flaky)}')
+          else:
+              print('new_flaky=false')
+          " >> $GITHUB_OUTPUT
+
+      - name: Auto-quarantine new flaky tests
+        if: steps.flaky-check.outputs.new_flaky == 'true'
+        run: |
+          python -m utilities.flaky_detector --quarantine-new --threshold 0.3 --min-runs 10
+
+      - name: Commit quarantine updates
+        if: steps.flaky-check.outputs.new_flaky == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add flaky_quarantine.json
+          git commit -m "chore(flaky): auto-quarantine new flaky tests [skip ci]"
+          git push
+
+      - name: Create GitHub issue for new flaky tests
+        if: steps.flaky-check.outputs.new_flaky == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const flaky = JSON.parse(process.env.FLAKY_TESTS);
+            const body = `## New Flaky Tests Detected\n\n${flaky.map(t => `- **${t.name}**: ${(t.rate * 100).toFixed(1)}% flake rate (${t.flaky}/${t.total} runs)`).join('\n')}\n\nThese tests have been auto-quarantined.`;
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'flaky'
+            });
+            const existing = issues.find(i => i.title.includes('New flaky tests detected'));
+            if (existing) {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: body
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: 'New flaky tests detected',
+                body: body,
+                labels: ['flaky', 'auto-generated']
+              });
+            }
+          env:
+            FLAKY_TESTS: ${{ steps.flaky-check.outputs.flaky_tests }}
+
+      - name: Check for recovered tests
+        id: recovered-check
+        run: |
+          python -c "
+          import json
+          with open('flaky_quarantine.json') as f:
+              quarantined = json.load(f)
+          # Check if any quarantined tests have passed consistently
+          recovered = []
+          for test_name in quarantined:
+              # Would need historical data - simplified for now
+              pass
+          print('recovered=false')
+          " >> $GITHUB_OUTPUT
+
+      - name: Auto-unquarantine recovered tests
+        if: steps.recovered-check.outputs.recovered == 'true'
+        run: |
+          python -m utilities.flaky_detector --unquarantine-recovered
+
+      - name: Commit unquarantine updates
+        if: steps.recovered-check.outputs.recovered == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add flaky_quarantine.json
+          git commit -m "chore(flaky): unquarantine recovered tests [skip ci]"
+          git push

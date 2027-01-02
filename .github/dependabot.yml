@@ -4,10 +4,86 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    groups:
+      dev-deps:
+        patterns:
+          - "pytest*"
+          - "allure*"
+          - "selenium*"
+          - "faker*"
+          - "allure*"
+          - "ruff*"
+          - "mypy*"
+          - "bandit*"
+          - "pip-audit*"
+        update-types:
+          - "minor"
+          - "patch"
+      security-deps:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
+          - "minor"
+          - "patch"
+    allow:
+      - dependency-type: "direct"
+      - dependency-type: "indirect"
+    ignore:
+      - dependency-name: "selenium"
+        versions: [">=4.25,<5"]
+      - dependency-name: "pytest"
+        versions: [">=8.3,<10"]
+    auto-merge:
+      - minor
+      - patch
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps): "
+      include: "scope"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    groups:
+      actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    auto-merge:
+      - minor
+      - patch
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(ci): "
+      include: "scope"
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    groups:
+      base-images:
+        patterns:
+          - "python*"
+          - "chrome*"
+        update-types:
+          - "minor"
+          - "patch"
+    auto-merge: false
     open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(docker): "
+      include: "scope"

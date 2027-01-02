@@ -26,31 +26,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: requirements*.lock
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install --require-hashes -r requirements-dev.lock
-
       - name: Ruff lint
         run: ruff check --output-format=github .
-
       - name: Ruff format check
         run: ruff format --check .
-
       - name: Mypy
         run: mypy
-
       - name: Bandit (static security scan)
         run: bandit -c pyproject.toml -r utilities pages conftest.py testdata -q
-
       - name: pip-audit (dependency vulnerabilities)
         run: pip-audit --strict
 
@@ -61,29 +54,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.12", "3.13"]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: requirements*.lock
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install --require-hashes -r requirements-dev.lock
-
       - name: Unit tests
         run: |
           mkdir -p reports
           pytest -m unit --cov=utilities --cov-report=term-missing --cov-report=xml --junitxml=reports/junit-unit.xml
-
       - name: Upload coverage
         if: always() && matrix.python-version == '3.12'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@v4
         with:
           name: coverage
           path: |
@@ -117,27 +106,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: requirements*.lock
-
       - name: Install Chrome
         run: |
           sudo apt-get update
           sudo apt-get install -y google-chrome-stable
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install --require-hashes -r requirements.lock
-
       - name: Generate symbolic test data
         run: python testdata/create_testdata.py
-
       - name: Run smoke and regression suites
         env:
           TEST_USERNAME: ${{ secrets.TEST_USERNAME }}
@@ -145,15 +129,13 @@ jobs:
         run: |
           mkdir -p reports
           pytest -m "smoke or regression" -n 2 --junitxml=reports/junit-e2e.xml --alluredir=reports/allure-results
-
       - name: Publish JUnit summary
         if: always()
         run: |
           python -c "import pathlib, xml.etree.ElementTree as ET; p = pathlib.Path('reports/junit-e2e.xml'); r = ET.parse(p).getroot() if p.exists() else None; s = r.find('testsuite') if r is not None else None; print('### E2E Summary\n' + (f\"Tests: {s.attrib.get('tests')} | Failures: {s.attrib.get('failures')} | Errors: {s.attrib.get('errors')} | Skipped: {s.attrib.get('skipped')}\" if s is not None else 'No JUnit file'))" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Upload Allure results
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@v4
         with:
           name: allure-results-e2e
           path: |
@@ -169,24 +151,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: requirements*.lock
-
       - name: Install Chrome
         run: |
           sudo apt-get update
           sudo apt-get install -y google-chrome-stable
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install --require-hashes -r requirements.lock
-
       - name: Run integration suites
         env:
           TEST_USERNAME: ${{ secrets.TEST_USERNAME }}
@@ -194,15 +172,13 @@ jobs:
         run: |
           mkdir -p reports
           pytest -m "api or accessibility or performance or security" --junitxml=reports/junit-integration.xml --alluredir=reports/allure-results
-
       - name: Publish JUnit summary
         if: always()
         run: |
           python -c "import pathlib, xml.etree.ElementTree as ET; p = pathlib.Path('reports/junit-integration.xml'); r = ET.parse(p).getroot() if p.exists() else None; s = r.find('testsuite') if r is not None else None; print('### Integration Summary\n' + (f\"Tests: {s.attrib.get('tests')} | Failures: {s.attrib.get('failures')} | Errors: {s.attrib.get('errors')} | Skipped: {s.attrib.get('skipped')}\" if s is not None else 'No JUnit file'))" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Upload Allure results
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@v4
         with:
           name: allure-results-integration
           path: |

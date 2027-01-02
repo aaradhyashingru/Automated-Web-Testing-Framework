@@ -1,0 +1,24 @@
+{
+  "version": "1.0",
+  "updated": "2027-01-02T00:00:00Z",
+  "pim_employees": {
+    "median_ms": 450,
+    "p95_ms": 800,
+    "p99_ms": 1200
+  },
+  "admin_users": {
+    "median_ms": 380,
+    "p95_ms": 700,
+    "p99_ms": 1100
+  },
+  "leave_requests": {
+    "median_ms": 500,
+    "p95_ms": 900,
+    "p99_ms": 1500
+  },
+  "time_entries": {
+    "median_ms": 300,
+    "p95_ms": 600,
+    "p99_ms": 1000
+  }
+}

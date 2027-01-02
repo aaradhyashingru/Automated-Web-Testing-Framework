@@ -125,3 +125,101 @@ class OrangeHRMApiClient:
 
     def logout(self) -> requests.Response:
         return self.get(Endpoints.AUTH_LOGOUT, allow_redirects=True)
+
+    # ------------------------------------------------------------------- Leave
+    def get_leave_types(self) -> list[dict]:
+        """Get all leave types."""
+        return self.json(Endpoints.leave_types())  # type: ignore[no-any-return]
+
+    def get_leave_balance(self, emp_id: int) -> dict:
+        """Get leave balance for an employee."""
+        return self.json(Endpoints.leave_balance(emp_id))  # type: ignore[no-any-return]
+
+    def get_leave_requests(self, limit: int = 10, status: str | None = None) -> list[dict]:
+        """Get leave requests."""
+        return self.json(Endpoints.leave_requests(limit=limit, status=status))  # type: ignore[no-any-return]
+
+    def get_leave_entitlements(self, emp_id: int) -> dict:
+        """Get leave entitlements for an employee."""
+        return self.json(Endpoints.leave_entitlements(emp_id))  # type: ignore[no-any-return]
+
+    def get_leave_periods(self) -> list[dict]:
+        """Get leave periods."""
+        return self.json(Endpoints.leave_periods())  # type: ignore[no-any-return]
+
+    # ------------------------------------------------------------------- Time
+    def get_timesheets(self, emp_id: int | None = None, limit: int = 10) -> list[dict]:
+        """Get timesheets, optionally filtered by employee."""
+        return self.json(Endpoints.timesheets(emp_id=emp_id, limit=limit))  # type: ignore[no-any-return]
+
+    def get_projects(self) -> list[dict]:
+        """Get all projects."""
+        return self.json(Endpoints.projects())  # type: ignore[no-any-return]
+
+    def punch(self, emp_id: int, action: str) -> requests.Response:
+        """Punch in/out for an employee."""
+        return self.request("POST", Endpoints.punch(emp_id, action))
+
+    def get_time_entries(self, emp_id: int | None = None, limit: int = 10) -> list[dict]:
+        """Get time entries, optionally filtered by employee."""
+        return self.json(Endpoints.time_entries(emp_id=emp_id, limit=limit))  # type: ignore[no-any-return]
+
+    # ------------------------------------------------------------------- Recruitment
+    def get_candidates(self, limit: int = 10) -> list[dict]:
+        """Get all candidates."""
+        return self.json(Endpoints.candidates(limit=limit))  # type: ignore[no-any-return]
+
+    def get_vacancies(self, limit: int = 10) -> list[dict]:
+        """Get all vacancies."""
+        return self.json(Endpoints.vacancies(limit=limit))  # type: ignore[no-any-return]
+
+    def get_job_titles(self) -> list[dict]:
+        """Get all job titles."""
+        return self.json(Endpoints.job_titles())  # type: ignore[no-any-return]
+
+    def get_applications(self, vacancy_id: int | None = None, limit: int = 10) -> list[dict]:
+        """Get applications, optionally filtered by vacancy."""
+        return self.json(Endpoints.applications(vacancy_id=vacancy_id, limit=limit))  # type: ignore[no-any-return]
+
+    # ------------------------------------------------------------------- Performance
+    def get_performance_trackers(self, limit: int = 10) -> list[dict]:
+        """Get performance trackers."""
+        return self.json(Endpoints.performance_trackers(limit=limit))  # type: ignore[no-any-return]
+
+    def get_reviews(self, limit: int = 10) -> list[dict]:
+        """Get performance reviews."""
+        return self.json(Endpoints.reviews(limit=limit))  # type: ignore[no-any-return]
+
+    def get_goals(self, emp_id: int | None = None, limit: int = 10) -> list[dict]:
+        """Get goals, optionally filtered by employee."""
+        return self.json(Endpoints.goals(emp_id=emp_id, limit=limit))  # type: ignore[no-any-return]
+
+    def get_kpis(self, limit: int = 10) -> list[dict]:
+        """Get KPIs."""
+        return self.json(Endpoints.kpis(limit=limit))  # type: ignore[no-any-return]
+
+    # ------------------------------------------------------------------- Directory
+    def search_employees(self, query: str) -> list[dict]:
+        """Search employees in directory."""
+        return self.json(Endpoints.directory_search(query))  # type: ignore[no-any-return]
+
+    def get_employee_profile(self, emp_id: int) -> dict:
+        """Get employee profile from directory."""
+        return self.json(Endpoints.directory_employees(limit=1, search=str(emp_id)))  # type: ignore[no-any-return]
+
+    # ------------------------------------------------------------------- Admin extended
+    def get_admin_job_titles(self) -> list[dict]:
+        """Get all admin job titles."""
+        return self.json(Endpoints.admin_job_titles())  # type: ignore[no-any-return]
+
+    def get_pay_grades(self) -> list[dict]:
+        """Get all pay grades."""
+        return self.json(Endpoints.admin_pay_grades())  # type: ignore[no-any-return]
+
+    def get_employment_statuses(self) -> list[dict]:
+        """Get all employment statuses."""
+        return self.json(Endpoints.admin_employment_status())  # type: ignore[no-any-return]
+
+    def get_work_weeks(self) -> list[dict]:
+        """Get all work weeks."""
+        return self.json(Endpoints.admin_work_weeks())  # type: ignore[no-any-return]

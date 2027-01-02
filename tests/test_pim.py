@@ -128,7 +128,10 @@ class TestPIM:
         with verify_cleanup(
             lambda: pim_page.delete_employee_by_id(employee.employee_id),
             identifier=employee.employee_id,
-            description=f"Delete terminated employee {employee.first_name} {employee.last_name} (ID: {employee.employee_id})",
+            description=(
+                f"Delete terminated employee {employee.first_name} "
+                f"{employee.last_name} (ID: {employee.employee_id})"
+            ),
         ):
             pim_page.add_employee(employee.first_name, employee.last_name, employee_id=employee.employee_id)
             pim_page.search_employee_by_id(employee.employee_id)

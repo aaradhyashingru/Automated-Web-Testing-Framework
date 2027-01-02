@@ -1,82 +1,226 @@
-# Architecture
+# OrangeHRM Test Framework - Architecture Documentation
 
-## Layering
+## System Overview
+
+```mermaid
+graph TB
+    subgraph "Test Execution Layer"
+        A[Pytest Runner] --> B[Test Modules]
+        B --> C[Page Objects]
+        B --> D[API Client]
+        B --> E[Utilities]
+    end
+
+    subgraph "Core Framework"
+        C --> F[BasePage]
+        F --> G[DriverFactory]
+        F --> H[Waits/XPath]
+        D --> I[Endpoints]
+        D --> J[Authentication]
+        E --> K[Settings]
+        E --> L[Data Factory]
+        E --> M[Cleanup]
+    end
+
+    subgraph "CI/CD Pipeline"
+        N[GitHub Actions] --> O[Matrix Testing]
+        N --> P[Nightly Regression]
+        N --> Q[PR Validation]
+        N --> R[Report Aggregation]
+        N --> S[Flaky Management]
+        N --> T[Security Scan]
+        N --> U[Benchmarks]
+    end
+
+    subgraph "Reporting & Analysis"
+        V[Allure Reports] --> W[Trend Analyzer]
+        V --> X[Flaky Detector]
+        V --> Y[Benchmark Runner]
+        W --> Z[GitHub Pages]
+        X --> Z
+        Y --> Z
+    end
+
+    subgraph "External Systems"
+        AA[OrangeHRM Demo] <---> C
+        AA <---> D
+        BB[GitHub] <---> N
+        CC[Docker Hub] <---> N
+    end
+```
+
+## Component Diagram
+
+```mermaid
+classDiagram
+    class BasePage {
+        +driver: WebDriver
+        +wait: WebDriverWait
+        +click(locator)
+        +enter_text(locator, text)
+        +get_text(locator)
+        +is_visible(locator)
+        +wait_until(condition)
+    }
+
+    class DriverFactory {
+        +create_driver(browser, headless)
+        +configure_options()
+        +quit_driver()
+    }
+
+    class PageObject {
+        +navigate()
+        +verify_page()
+    }
+
+    class APIClient {
+        +session: requests.Session
+        +authenticate()
+        +get(endpoint)
+        +post(endpoint, data)
+    }
+
+    class Endpoints {
+        +pim_employees()
+        +leave_requests()
+        +time_entries()
+        +build_url()
+    }
+
+    BasePage <|-- LoginPage
+    BasePage <|-- DashboardPage
+    BasePage <|-- PimPage
+    BasePage <|-- LeavePage
+    BasePage <|-- TimePage
+    BasePage <|-- MyInfoPage
+    BasePage <|-- AdminPage
+
+    DriverFactory ..> BasePage : creates driver for
+    PageObject <|-- LoginPage
+    PageObject <|-- DashboardPage
+    PageObject <|-- PimPage
+    PageObject <|-- LeavePage
+    PageObject <|-- TimePage
+    PageObject <|-- MyInfoPage
+    PageObject <|-- AdminPage
+
+    APIClient ..> Endpoints : uses
+    APIClient ..> Authentication : uses
+```
+
+## Data Flow Diagrams
+
+### Test Execution Flow
+
+```mermaid
+sequenceDiagram
+    participant CI as GitHub Actions
+    participant Runner as Pytest Runner
+    participant Driver as DriverFactory
+    participant Pages as Page Objects
+    participant API as API Client
+    participant Demo as OrangeHRM Demo
+    participant Reports as Allure/Reports
+
+    CI->>Runner: pytest -m "smoke or regression"
+    Runner->>Driver: create_driver()
+    Driver-->>Runner: WebDriver instance
+    Runner->>Pages: LoginPage.navigate()
+    Pages->>Demo: HTTP requests
+    Demo-->>Pages: HTML responses
+    Pages-->>Runner: Page interactions
+    Runner->>API: APIClient.get_employees()
+    API->>Demo: REST API calls
+    Demo-->>API: JSON responses
+    API-->>Runner: Parsed data
+    Runner->>Reports: Generate Allure results
+    Reports->>CI: Upload artifacts
+```
+
+### CI/CD Pipeline Flow
+
+```mermaid
+flowchart TD
+    A[Push/PR] --> B{Workflow}
+    B -->|Lint/Type| C[Lint Job]
+    B -->|Unit| D[Unit Tests Matrix]
+    B -->|Integration| E[Preflight Check]
+    E -->|Secrets OK| F[E2E Tests]
+    E -->|Secrets OK| G[API/a11y/Perf/Security]
+    E -->|No Secrets| H[Skip Integration]
+    F --> I[Allure Results]
+    G --> I
+    I --> J[Report Aggregation]
+    J --> K[Trend Analysis]
+    J --> L[Flaky Detection]
+    K --> M[GitHub Pages Deploy]
+    L --> N[Auto-quarantine/Issues]
+    M --> O[Nightly Schedule]
+    N --> O
+```
+
+## Technology Stack
+
+| Layer | Technology | Version | Purpose |
+|-------|------------|---------|---------|
+| Language | Python | 3.10-3.13 | Core implementation |
+| Testing | pytest | 9.x | Test runner |
+| Browser | Selenium | 4.x | WebDriver automation |
+| Browser Driver | webdriver-manager | 4.x | Driver management |
+| API | requests | 2.32+ | HTTP client |
+| Reporting | Allure | 2.16+ | Test reports |
+| Linting | Ruff | 0.3+ | Fast Python linter |
+| Type Checking | MyPy | 1.8+ | Static type analysis |
+| Security | Bandit | 1.7+ | SAST |
+| Dependency Audit | pip-audit | 2.6+ | Vulnerability scanning |
+| CI/CD | GitHub Actions | - | Automation |
+| Container | Docker | - | Containerization |
+
+## Design Decisions (ADR References)
+
+| ADR | Decision | Rationale |
+|-----|----------|-----------|
+| ADR-001 | Page Object Pattern | Encapsulate UI interactions, reduce duplication |
+| ADR-002 | Explicit Waits Only | No implicit waits; prevent flakiness |
+| ADR-003 | Symbolic Test Data | No real PII in tests; generated on-demand |
+| ADR-004 | Skip Unavailable Endpoints | Demo site has limited API; skip gracefully |
+| ADR-005 | Contract Testing with Pydantic | Schema validation prevents breaking changes |
+| ADR-006 | Matrix CI on 4 Python Versions | Catch version-specific issues early |
+| ADR-007 | Nightly Full Regression | Daily confidence in demo compatibility |
+| ADR-008 | Auto-quarantine Flaky Tests | Prevent CI blocking from unstable tests |
+
+## Scaling Considerations
+
+- **Parallel Workers**: Configured for 4 workers (`-n 4`) with load-based distribution
+- **Resource Locking**: File-based locks for destructive tests; semaphore for API rate limits
+- **Demo Site Limits**: Single demo instance; tests designed for read-only where possible
+- **Artifact Retention**: 14 days for CI, 30 days for nightly/benchmarks
+- **Browser Instances**: One per worker; headless in CI, headed locally
+
+## Security Model
 
 ```
-tests/  ──────────────►  pages/  ──────────────►  utilities/
-(test intent)            (UI intent)               (framework services)
+┌─────────────────────────────────────┐
+│         Secrets Management          │
+│  TEST_USERNAME / TEST_PASSWORD      │
+│  Stored in GitHub Secrets           │
+│  Never logged or committed          │
+└─────────────────────────────────────┘
+                    │
+                    ▼
+┌─────────────────────────────────────┐
+│         Network Security            │
+│  HTTPS only (blocked by default)    │
+│  TLS certificate validation         │
+│  No credentials in URLs/logs        │
+└─────────────────────────────────────┘
+                    │
+                    ▼
+┌─────────────────────────────────────┐
+│         Supply Chain                │
+│  Pinned deps with SHA256 hashes     │
+│  Weekly Dependabot updates          │
+│  Security scan on every PR          │
+└─────────────────────────────────────┘
 ```
-
-Rules enforced by review:
-
-1. **Tests never contain locators.** They assert behaviour through page objects.
-2. **Page objects never read configuration files.** They consume `get_settings()`.
-3. **Utilities never import pages or tests.** Dependencies point one way only.
-4. **No implicit waits.** `Settings` rejects non-zero `implicit_wait`; every wait is
-   intent-revealing and bounded.
-
-## Configuration model
-
-`utilities/settings.py` defines a frozen dataclass with `__post_init__` validation
-and enforces `https://` unless `ALLOW_INSECURE_HTTP=1` is set.
-Loading is explicit and deterministic:
-
-```
-config.json → config.local.json → environment/.env → CLI overrides
-```
-
-## Browser lifecycle
-
-`DriverFactory`:
-
-- resolves drivers through **Selenium Manager** (no manual binary management);
-- falls back to `webdriver-manager` if Selenium Manager cannot start a session;
-- supports **Selenium Grid** via `grid_url` / `GRID_URL`;
-- disables implicit waits and sets page/script timeouts;
-- is exposed both as `create(settings)` and as a `session(settings)` context manager.
-
-`conftest.py` owns the per-test `driver` fixture: create → navigate → yield → quit, so a
-failed assertion can never leak a browser process.
-
-## Synchronisation strategy
-
-`pages/base_page.py` provides:
-
-- `find`, `is_visible`, `wait_for_any_visible` — bounded explicit waits delegating to `utilities/waits.py`;
-- `click_element` — clickability wait, scroll, retry (JS click disabled by default);
-- `enter_text` — cross-platform select-all + clear + type with password masking;
-- `search_and_wait_for_results` — waits for loaders to clear and results to match the query or empty state.
-
-`utilities/waits.py` hosts reusable polling conditions (`wait_count`, `wait_invisible`,
-`wait_stable`, ...) for future page objects.
-
-## Test data
-
-- **Login matrix** — Excel workbook generated from environment credentials
-  (`testdata/create_testdata.py`), consumed by `ExcelReader`.
-- **Employees** — `build_employee()` combines Faker names with a UUID suffix so parallel
-  workers never collide. Created records are deleted in a `finally` block.
-
-## Safety model
-
-| Risk | Control |
-|------|---------|
-| Mutating a shared public demo | `destructive` marker + `RUN_DESTRUCTIVE` gate |
-| Leaving test records behind | Cleanup in `finally`, `delete_employee_by_name` |
-| Secret leakage | `.env` gitignored, pre-commit hook, masked logs, `.env.example` only |
-| Flaky synchronisation | Explicit waits only, result-set polling, no `sleep` in page code |
-| Browser process leaks | `try/finally` driver quit in the fixture |
-
-## Reporting
-
-- `allure-pytest` writes results to `reports/allure-results`.
-- `conftest.py` writes `environment.properties` and `categories.json` at session start.
-- On failure it attaches a screenshot, page source and current URL.
-- Logs are namespaced (`qa.<Class>`), rotating, and worker-aware (`PYTEST_XDIST_WORKER`).
-
-## Deliberate non-goals
-
-- Hosting a local OrangeHRM instance (Docker Compose) — deferred so the suite stays
-  runnable without heavy infrastructure.
-- Cloud device farms (BrowserStack/SauceLabs) — integration point is `grid_url`.
-- Page objects for modules not yet covered (Leave, Time, Recruitment).

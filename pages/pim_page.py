@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
+
 from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webelement import WebElement
 
@@ -35,27 +37,46 @@ class PimPage(BasePage):
     # Edit/View icons in table - more flexible locators
     EDIT_ICON = (By.XPATH, ".//i[contains(@class, 'bi-pencil')]")
     VIEW_ICON = (By.XPATH, ".//i[contains(@class, 'bi-eye')]")
-    
+
     # Tab navigation in employee detail page - more flexible
     JOB_TAB = (By.XPATH, "//a[contains(normalize-space(), 'Job')]")
     SALARY_TAB = (By.XPATH, "//a[contains(normalize-space(), 'Salary')]")
     QUALIFICATIONS_TAB = (By.XPATH, "//a[contains(normalize-space(), 'Qualifications')]")
     MEMBERSHIPS_TAB = (By.XPATH, "//a[contains(normalize-space(), 'Memberships')]")
-    
+
     # Termination
-    TERMINATE_BUTTON = (By.XPATH, "//button[contains(normalize-space(), 'Terminate Employment')]")
-    TERMINATION_DATE_INPUT = (By.XPATH, "//label[contains(normalize-space(), 'Termination Date')]/../following-sibling::div//input")
+    TERMINATE_BUTTON = (
+        By.XPATH,
+        "//button[contains(normalize-space(), 'Terminate Employment')]",
+    )
+    TERMINATION_DATE_INPUT = (
+        By.XPATH,
+        "//label[contains(normalize-space(), 'Termination Date')]"
+        "/../following-sibling::div//input",
+    )
     CONFIRM_TERMINATE_BUTTON = (By.CSS_SELECTOR, "button.oxd-button--label-danger")
-    
+
     # Job details fields
-    JOB_TITLE_DROPDOWN = (By.XPATH, "//label[contains(normalize-space(), 'Job Title')]/../following-sibling::div//div[contains(@class,'oxd-select-text')]")
-    EMPLOYMENT_STATUS_DROPDOWN = (By.XPATH, "//label[contains(normalize-space(), 'Employment Status')]/../following-sibling::div//div[contains(@class,'oxd-select-text')]")
-    JOINED_DATE_INPUT = (By.XPATH, "//label[contains(normalize-space(), 'Joined Date')]/../following-sibling::div//input")
-    
+    JOB_TITLE_DROPDOWN = (
+        By.XPATH,
+        "//label[contains(normalize-space(), 'Job Title')]"
+        "/../following-sibling::div//div[contains(@class,'oxd-select-text')]",
+    )
+    EMPLOYMENT_STATUS_DROPDOWN = (
+        By.XPATH,
+        "//label[contains(normalize-space(), 'Employment Status')]"
+        "/../following-sibling::div//div[contains(@class,'oxd-select-text')]",
+    )
+    JOINED_DATE_INPUT = (
+        By.XPATH,
+        "//label[contains(normalize-space(), 'Joined Date')]"
+        "/../following-sibling::div//input",
+    )
+
     # Salary components
     SALARY_COMPONENT_TABLE = (By.CSS_SELECTOR, ".oxd-table-card")
     SALARY_COMPONENT_ROWS = (By.CSS_SELECTOR, ".oxd-table-row")
-    
+
     # Employee name in table row (for clicking to view)
     EMPLOYEE_NAME_IN_ROW = (By.XPATH, ".//div[2]//a")
 
@@ -137,6 +158,7 @@ class PimPage(BasePage):
     def delete_employee_by_id(self, employee_id: str) -> bool:
         """Delete the employee whose Id cell exactly matches ``employee_id``."""
         self.search_employee_by_id(employee_id)
+        self.find_all(self.TABLE_ROWS)
         for row in self.find_all(self.TABLE_ROWS):
             cells = [cell.text.strip() for cell in row.find_elements(*self.TABLE_CELLS)]
             if employee_id in cells:
@@ -157,7 +179,6 @@ class PimPage(BasePage):
         """Edit an existing employee by ID. Only provided fields are updated."""
         self.search_employee_by_id(employee_id)
         # Click edit icon for the matching row
-        rows = self.find_all(self.TABLE_ROWS)
         for row in self.find_all(self.TABLE_ROWS):
             cells = [cell.text.strip() for cell in row.find_elements(*self.TABLE_CELLS)]
             if employee_id in cells:
@@ -287,7 +308,7 @@ class PimPage(BasePage):
         self.wait_for_loader()
 
         components = []
-        try:
+        with suppress(Exception):
             rows = self.driver.find_elements(*self.SALARY_COMPONENT_ROWS)
             for row in rows:
                 cells = row.find_elements(By.CSS_SELECTOR, ".oxd-table-cell")
@@ -298,7 +319,5 @@ class PimPage(BasePage):
                         "currency": cells[2].text.strip() if len(cells) > 2 else "",
                         "amount": cells[3].text.strip() if len(cells) > 3 else "",
                     })
-        except Exception:
-            pass  # Return empty list if table not found
 
         return components
