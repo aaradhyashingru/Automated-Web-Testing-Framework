@@ -62,7 +62,7 @@ jobs:
           python -m utilities.trend_analyzer --check-regressions --threshold 0.2 --output reports/regressions.md
 
       - name: Upload aggregated Allure report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: allure-report-aggregated
           path: reports/allure-report
@@ -70,7 +70,7 @@ jobs:
           retention-days: 30
 
       - name: Upload trend reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: trend-reports
           path: reports/*.md
