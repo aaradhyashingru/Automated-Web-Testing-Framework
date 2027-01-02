@@ -72,7 +72,7 @@ jobs:
           pytest -m unit --cov=utilities --cov-report=term-missing --cov-report=xml --junitxml=reports/junit-unit.xml
       - name: Upload coverage
         if: always() && matrix.python-version == '3.12'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: |
@@ -135,7 +135,7 @@ jobs:
           python -c "import pathlib, xml.etree.ElementTree as ET; p = pathlib.Path('reports/junit-e2e.xml'); r = ET.parse(p).getroot() if p.exists() else None; s = r.find('testsuite') if r is not None else None; print('### E2E Summary\n' + (f\"Tests: {s.attrib.get('tests')} | Failures: {s.attrib.get('failures')} | Errors: {s.attrib.get('errors')} | Skipped: {s.attrib.get('skipped')}\" if s is not None else 'No JUnit file'))" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Allure results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: allure-results-e2e
           path: |
@@ -178,7 +178,7 @@ jobs:
           python -c "import pathlib, xml.etree.ElementTree as ET; p = pathlib.Path('reports/junit-integration.xml'); r = ET.parse(p).getroot() if p.exists() else None; s = r.find('testsuite') if r is not None else None; print('### Integration Summary\n' + (f\"Tests: {s.attrib.get('tests')} | Failures: {s.attrib.get('failures')} | Errors: {s.attrib.get('errors')} | Skipped: {s.attrib.get('skipped')}\" if s is not None else 'No JUnit file'))" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Allure results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: allure-results-integration
           path: |
